@@ -55,6 +55,8 @@
       font-size: 9px; background: var(--lime); border-radius: 8px;
       padding: 2px 5px; font-weight: 700; color: var(--ink);
     }
+    .side-nav a:not([data-page="dashboard"]) { display: none; }
+    #open-webapp, .aa-log-btn { display: none !important; }
     .side-nav a.active, .side-nav a:hover {
       background: #edf0eb; color: var(--ink);
     }
@@ -317,6 +319,11 @@
       border-radius:7px; padding:5px 8px; font:700 10px 'DM Sans';
       cursor:pointer; white-space:nowrap; margin-left:4px;
     ">⤢</button>
+    <button id="extension-logout" title="Sign out" style="
+      flex-shrink:0; border:0; background:#fdecea; color:#c0392b;
+      border-radius:7px; padding:5px 8px; font:700 10px 'DM Sans';
+      cursor:pointer; white-space:nowrap; margin-left:4px;
+    ">↪</button>
   </div>
 
   <!-- ── Page area ── -->
@@ -324,47 +331,21 @@
 
     <!-- ════ DASHBOARD ════ -->
     <div class="page active" id="page-dashboard">
-      <!-- KPI Strip -->
+      <!-- Today's applied count -->
       <div class="kpi-strip">
         <div class="kpi">
-          <div class="kpi-icon" style="background:var(--purple)">⌁</div>
-          <div><strong id="kpi-matches">0</strong><span>Matches</span></div>
-        </div>
-        <div class="kpi-sep"></div>
-        <div class="kpi">
-          <div class="kpi-icon" style="background:var(--peach)">↗</div>
-          <div><strong id="kpi-applied">0</strong><span>Applied</span></div>
-        </div>
-        <div class="kpi-sep"></div>
-        <div class="kpi">
-          <div class="kpi-icon" style="background:var(--mint)">◎</div>
-          <div><strong id="kpi-interviews">0</strong><span>Interviews</span></div>
-        </div>
-        <div class="kpi-sep"></div>
-        <div class="kpi">
-          <div class="kpi-icon" style="background:#ffefc0">★</div>
-          <div><strong id="kpi-offers">0</strong><span>Offers</span></div>
+          <div class="kpi-icon" style="background:var(--peach)">✓</div>
+          <div><strong id="kpi-applied">0</strong><span>Applied today</span></div>
         </div>
       </div>
 
       <!-- Auto-apply card -->
       <div class="aa-card-header">
         <h4>Auto-Apply</h4>
-        <div style="display:flex;gap:6px;align-items:center">
-          <span style="font-size:10px;color:var(--muted)">Cap <strong id="aa-cap">0</strong> · Min <strong id="aa-min">0</strong>%</span>
-          <button class="aa-stop-all" id="aa-stop-all">◼ Stop all</button>
-        </div>
+        <button class="aa-stop-all" id="aa-stop-all">◼ Stop all</button>
       </div>
       <div id="aa-portals"></div>
 
-      <!-- Funnel -->
-      <div style="margin-top:14px">
-        <div class="overline" style="margin-bottom:8px">Application Funnel</div>
-        <div class="funnel-row"><span class="funnel-label">Applied</span><div class="funnel-bar-wrap"><div class="funnel-bar" id="fn-applied" style="width:100%;background:#638e71"></div></div><span class="funnel-val" id="fn-applied-n">0</span></div>
-        <div class="funnel-row"><span class="funnel-label">Interview</span><div class="funnel-bar-wrap"><div class="funnel-bar" id="fn-interview" style="width:0%;background:#7b6fd4"></div></div><span class="funnel-val" id="fn-interview-n">0</span></div>
-        <div class="funnel-row"><span class="funnel-label">Offer</span><div class="funnel-bar-wrap"><div class="funnel-bar" id="fn-offer" style="width:0%;background:#d9a94c"></div></div><span class="funnel-val" id="fn-offer-n">0</span></div>
-        <div class="funnel-row"><span class="funnel-label">Rejected</span><div class="funnel-bar-wrap"><div class="funnel-bar" id="fn-rejected" style="width:0%;background:#d96e61"></div></div><span class="funnel-val" id="fn-rejected-n">0</span></div>
-      </div>
     </div>
 
     <!-- ════ JOB MATCHES ════ -->

@@ -9,7 +9,7 @@
   <div class="empty-card">No matches yet — set your skills and role in Profile first.</div>
 } @else {
   <div class="match-list">
-    @for (j of jobs(); track j._id) {
+    @for (j of pagedJobs(); track j._id) {
       <article class="job-card">
         <div class="company-logo" [style.background]="logoColor(j.company)">{{ (j.company || '?')[0] }}</div>
         <div class="job-info">
@@ -27,5 +27,12 @@
         }
       </article>
     }
+  </div>
+  <div class="matches-pagination" aria-label="Matches pagination">
+    <span>Showing {{ ((page() - 1) * pageSize()) + 1 }}–{{ pageEnd() }} of {{ jobs().length }}</span>
+    <label>Page size <select [value]="pageSize()" (change)="setPageSize($any($event.target).value)">@for (size of pageSizeOptions; track size) { <option [value]="size">{{ size }}</option> }</select></label>
+    <button type="button" (click)="previousPage()" [disabled]="page() === 1">‹</button>
+    <strong>{{ page() }} / {{ totalPages() }}</strong>
+    <button type="button" (click)="nextPage()" [disabled]="page() === totalPages()">›</button>
   </div>
 }

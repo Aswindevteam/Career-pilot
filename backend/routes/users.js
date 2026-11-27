@@ -41,7 +41,7 @@ router.post('/parse-resume', upload.single('resume'), async (req, res) => {
     }
 
     // Skills — match against known list
-    const KNOWN_SKILLS = ['JavaScript','TypeScript','React','Angular','Vue','Node.js','Express','Python','Django','Flask','Java','Spring','C#','.NET','Go','Rust','PHP','Laravel','Ruby','Rails','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Linux','HTML','CSS','Tailwind','Bootstrap','Redux','GraphQL','REST','Microservices','Kafka','RabbitMQ','Jenkins','CI/CD','Terraform','Machine Learning','TensorFlow','PyTorch','Pandas','NumPy','Figma'];
+    const KNOWN_SKILLS = ['JavaScript','TypeScript','JS','TS','RxJS','HTML','CSS','React','Angular','Vue','Node.js','Express','Python','Django','Flask','Java','Spring','C#','.NET','Go','Rust','PHP','Laravel','Ruby','Rails','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Linux','Tailwind','Bootstrap','Redux','GraphQL','REST','Microservices','Kafka','RabbitMQ','Jenkins','CI/CD','Terraform','Machine Learning','TensorFlow','PyTorch','Pandas','NumPy','Figma'];
     const textLower = text.toLowerCase();
     const skills = KNOWN_SKILLS.filter(s => textLower.includes(s.toLowerCase()));
 
@@ -78,6 +78,27 @@ router.patch('/me', auth, async (req, res) => {
   res.json(u);
 });
 
+// Questions that stopped an automated application. Answers are saved on the
+// profile and passed to later automation runs for matching questions.
+router.get('/me/application-questions', auth, async (req, res) => {
+  const u = await User.findById(req.user.id).select('applicationQuestions');
+  const questions = (u?.applicationQuestions || []).sort((a, b) =>
+    Number(!a.answer) - Number(!b.answer) || new Date(b.lastSeenAt) - new Date(a.lastSeenAt)
+  );
+  res.json(questions);
+});
+
+router.patch('/me/application-questions/:questionId', auth, async (req, res) => {
+  const answer = typeof req.body.answer === 'string' ? req.body.answer.trim() : '';
+  const u = await User.findById(req.user.id);
+  const question = u?.applicationQuestions.id(req.params.questionId);
+  if (!question) return res.status(404).json({ error: 'Question not found' });
+  question.answer = answer;
+  question.answeredAt = answer ? new Date() : undefined;
+  await u.save();
+  res.json(question);
+});
+
 // ── Job Profiles ──
 
 // Add a new job profile
@@ -108,6 +129,45 @@ router.patch('/me/job-profiles/:profileId', auth, async (req, res) => {
   }
   await u.save();
   res.json(u.jobProfiles);
+});
+
+// A résumé belongs to the selected job profile. Its extracted role, skills and
+// cities populate that profile so searches are tailored to this specific CV.
+router.post('/me/job-profiles/:profileId/resume', auth, upload.single('resume'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file' });
+    const u = await User.findById(req.user.id);
+    const profile = u?.jobProfiles.id(req.params.profileId);
+    if (!profile) return res.status(404).json({ error: 'Profile not found' });
+
+    const text = req.file.mimetype === 'application/pdf'
+      ? (await pdfParse(req.file.buffer)).text
+      : req.file.buffer.toString('utf8');
+    const knownSkills = ['JavaScript','TypeScript','JS','TS','RxJS','HTML','CSS','React','Angular','Vue','Node.js','Express','Python','Django','Flask','Java','Spring','C#','.NET','Go','Rust','PHP','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Tailwind','GraphQL','REST','Machine Learning','TensorFlow','Data Science'];
+    const cities = ['Bangalore','Bengaluru','Chennai','Mumbai','Delhi','Hyderabad','Pune','Kolkata','Ahmedabad','Jaipur','Lucknow','Chandigarh','Noida','Gurgaon','Kochi','Coimbatore','Mysore','Surat','Vadodara'];
+    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const roleWords = ['developer','engineer','designer','analyst','manager','architect','consultant','specialist','lead','intern','scientist','devops','sre','qa','tester','product','frontend','backend','fullstack','mobile'];
+    const role = lines.find(line => line.length < 80 && roleWords.some(word => line.toLowerCase().includes(word))) || profile.role || '';
+    const extractedSkills = knownSkills.filter(skill => text.toLowerCase().includes(skill.toLowerCase()));
+    const extractedCities = cities.filter(city => text.toLowerCase().includes(city.toLowerCase()));
+
+    const path = require('path');
+    const fs = require('fs');
+    const ext = req.file.mimetype === 'application/pdf' ? '.pdf' : '.txt';
+    const storedName = `${req.user.id}-${profile._id}${ext}`;
+    const uploadDir = path.join(__dirname, '..', 'uploads', 'resumes');
+    if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+    fs.writeFileSync(path.join(uploadDir, storedName), req.file.buffer);
+
+    profile.resumeText = text;
+    profile.resumeFile = { originalName: req.file.originalname, storedName, mimetype: req.file.mimetype, size: req.file.size, uploadedAt: new Date() };
+    profile.role = role;
+    profile.skills = extractedSkills;
+    profile.cities = extractedCities;
+    if (profile.isActive) { u.role = role; u.skills = extractedSkills; u.cities = extractedCities; }
+    await u.save();
+    res.json(profile);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Delete a job profile
@@ -156,6 +216,22 @@ router.post('/me/resume', auth, upload.single('resume'), async (req, res) => {
         uploadedAt: new Date()
       }
     }, { new: true }).select('-passwordHash');
+
+    // Keep the active profile in sync when the main résumé page is used.
+    const profile = u.jobProfiles.find(item => item.isActive) || u.jobProfiles[0];
+    if (profile) {
+      const roleWords = ['developer','engineer','designer','analyst','manager','architect','consultant','specialist','lead','intern','scientist','devops','sre','qa','tester','product','frontend','backend','fullstack','mobile'];
+      const knownSkills = ['JavaScript','TypeScript','JS','TS','RxJS','HTML','CSS','React','Angular','Vue','Node.js','Express','Python','Django','Flask','Java','Spring','C#','.NET','Go','Rust','PHP','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Tailwind','GraphQL','REST','Machine Learning','TensorFlow','Data Science'];
+      const cities = ['Bangalore','Bengaluru','Chennai','Mumbai','Delhi','Hyderabad','Pune','Kolkata','Ahmedabad','Jaipur','Lucknow','Chandigarh','Noida','Gurgaon','Kochi','Coimbatore','Mysore','Surat','Vadodara'];
+      const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      profile.role = lines.find(line => line.length < 80 && roleWords.some(word => line.toLowerCase().includes(word))) || profile.role || '';
+      profile.skills = knownSkills.filter(skill => text.toLowerCase().includes(skill.toLowerCase()));
+      profile.cities = cities.filter(city => text.toLowerCase().includes(city.toLowerCase()));
+      profile.resumeText = text;
+      profile.resumeFile = u.resumeFile;
+      if (profile.isActive) { u.role = profile.role; u.skills = profile.skills; u.cities = profile.cities; }
+      await u.save();
+    }
 
     res.json({ ok: true, length: text.length, resumeFile: u.resumeFile });
   } catch (e) {

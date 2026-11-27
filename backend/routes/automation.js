@@ -23,6 +23,9 @@ function spawnWorker(portal, creds, user) {
   const settings  = user?.settings || {};
   const minMatch  = settings.minMatch || 60;
   const dailyCap  = settings.dailyCap || 20;
+  const applicationAnswers = (user?.applicationQuestions || []).filter(q => q.answer && q.normalizedQuestion)
+    .map(q => ({ normalizedQuestion: q.normalizedQuestion, answer: q.answer }));
+
 
   // log file per portal (not shared)
   const logFile = path.join(SCREENSHOT_DIR, `log-${portal}.txt`);
@@ -34,10 +37,12 @@ function spawnWorker(portal, creds, user) {
       PORTALS:          portal,
       PORTAL_EMAIL:     creds?.email        || '',
       PORTAL_PASS:      creds?.passwordEnc  || '',
+      USER_ID:          String(user?._id || ''),
       ROLE:             role,
       SKILLS:           skills,
       MIN_MATCH:        String(minMatch),
       DAILY_CAP:        String(dailyCap),
+      APPLICATION_ANSWERS: JSON.stringify(applicationAnswers),
       USER_DATA_DIR:    path.join(__dirname, '..', 'browser-profile', portal),
       SCREENSHOT_DIR,
       STATUS_FILE:      portalFile(portal, 'status'),

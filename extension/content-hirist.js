@@ -48,6 +48,8 @@
       chrome.runtime.sendMessage({ type: 'PAGE_DONE' });
       return;
     }
+    const externalApplyUrl = findExternalApplyUrl('hirist.com');
+    if (externalApplyUrl) { reportExternalApply('hirist', { title, company: getCompany(), score }, externalApplyUrl); return; }
     const applyBtn = findApplyButton();
     if (!applyBtn) {
       chrome.runtime.sendMessage({ type: 'LOG', text: `Hirist: no apply button on "${title}"` });
@@ -57,7 +59,38 @@
     chrome.runtime.sendMessage({ type: 'LOG', text: `Hirist: applying to "${title}" @ ${getCompany()}` });
     applyBtn.click();
     await wait(3000);
-    chrome.runtime.sendMessage({ type: 'APPLIED', title, company: getCompany(), score, url: window.location.href });
+    const externalAfterClick = findExternalApplyUrl('hirist.com');
+    if (externalAfterClick) { reportExternalApply('hirist', { title, company: getCompany(), score }, externalAfterClick); return; }
+    if (/application submitted|application sent|applied successfully|you have applied/i.test(document.body.innerText)) {
+      chrome.runtime.sendMessage({ type: 'APPLIED', title, company: getCompany(), score, url: window.location.href });
+    } else {
+      chrome.runtime.sendMessage({ type: 'LOG', text: `Hirist: submission not confirmed for "${title}"` });
+      chrome.runtime.sendMessage({ type: 'PAGE_DONE' });
+    }
+  }
+
+  function findExternalApplyUrl(portalDomain) {
+    const explicit = /apply\s+(?:on|via)\s+(?:the\s+)?(?:(?:company|employer)\s+)?site|company\s+website|external\s+application/i;
+    for (const el of document.querySelectorAll('a, button, [role="button"]')) {
+      const label = (el.innerText || el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      if (!/apply/i.test(label)) continue;
+      const href = el.href || el.getAttribute('data-href') || '';
+      try {
+        const target = new URL(href, window.location.href);
+        const host = target.hostname.toLowerCase();
+        if (/^https?:$/.test(target.protocol) && !(host === portalDomain || host.endsWith('.' + portalDomain))) return target.href;
+      } catch (_) {}
+      if (explicit.test(label)) return window.location.href;
+    }
+    return explicit.test(document.body.innerText || '') ? window.location.href : '';
+  }
+
+  function reportExternalApply(portal, job, externalApplyUrl) {
+    chrome.runtime.sendMessage({
+      type: 'NEEDS_EXTERNAL_APPLY', portal, title: job.title, company: job.company || '',
+      location: job.location || '', score: job.score || 0, url: window.location.href,
+      externalApplyUrl: externalApplyUrl || window.location.href
+    });
   }
 
   function findApplyButton() {

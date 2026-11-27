@@ -18,6 +18,8 @@
         <a class="active" data-page="dashboard" href="#"><i>⌂</i> Dashboard</a>
         <a data-page="matches" href="#"><i>✦</i> Job matches <b>12</b></a>
         <a data-page="applications" href="#"><i>▣</i> Applications</a>
+        <a data-page="discover" href="#"><i>⌕</i> Discover jobs</a>
+        <a data-page="interview-prep" href="#"><i>◉</i> Interview prep</a>
         <a data-page="resume" href="#"><i>▤</i> My résumé</a>
         <a data-page="profile" href="#"><i>◎</i> Profile</a>
         <a data-page="admin" href="#"><i>⚙</i> Admin <b id="admin-nav-count">0</b></a>
@@ -137,6 +139,20 @@
           <div class="section-title"><div><p class="overline">APPLICATION TRACKER</p><h2>Keep every opportunity moving</h2></div><button class="link-button" data-action="add-application">+ Add application</button></div>
           <div class="kanban"></div>
         </section>
+        <section class="tracker feature-section" id="discover" style="margin-top:40px">
+          <div class="section-title"><div><p class="overline">JOB DISCOVERY</p><h2>Search across the web</h2></div></div>
+          <p class="feature-copy">Open live Google Jobs searches for your target role and locations. Results stay on Google; review each listing and apply on the employer or portal site.</p>
+          <div class="feature-actions"><button class="primary" id="search-google-jobs">Search Google Jobs</button><button class="outline" id="search-walkins">Find walk-in interviews</button></div>
+          <small class="feature-note">CareerPilot does not scrape Google or auto-submit applications to arbitrary company websites. Review listings and apply on the employer or job portal site.</small>
+        </section>
+
+        <section class="tracker feature-section" id="interview-prep" style="margin-top:32px">
+          <div class="section-title"><div><p class="overline">INTERVIEW PRACTICE</p><h2>Prepare for the next conversation</h2></div></div>
+          <p class="feature-copy">Generate a practical question set from your target role and skills. Your answer notes are saved locally in this browser.</p>
+          <div class="prep-controls"><input id="prep-role" type="text" placeholder="Target role, e.g. Backend Engineer" /><input id="prep-skills" type="text" placeholder="Skills, comma-separated (Node.js, SQL)" /><button class="primary" id="generate-interview-questions">Generate questions</button></div>
+          <div id="interview-question-list" class="interview-question-list"><div class="empty-card">Add a role and choose Generate questions.</div></div>
+        </section>
+
 
         <!-- Admin -->
         <section class="admin-section" id="admin" style="margin-top:40px"><div class="section-title"><div><p class="overline">ADMIN</p><h2>Onboarded users</h2></div><button class="link-button" id="refresh-admin">Refresh</button></div><p>Total users: <strong id="admin-count">0</strong></p><div id="admin-users" class="admin-list"></div></section>

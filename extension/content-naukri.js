@@ -89,6 +89,8 @@
       return;
     }
 
+    const externalApplyUrl = findExternalApplyUrl('naukri.com');
+    if (externalApplyUrl) { reportExternalApply('naukri', { title, company, location, score }, externalApplyUrl); return; }
     const applyBtn = findApplyButton();
     if (!applyBtn) {
       chrome.runtime.sendMessage({ type: 'LOG', text: `Naukri: no apply button on "${title}"` });
@@ -105,6 +107,8 @@
       return;
     }
 
+    const externalAfterClick = findExternalApplyUrl('naukri.com');
+    if (externalAfterClick) { reportExternalApply('naukri', { title, company, location, score }, externalAfterClick); return; }
     const confirmed = !!document.querySelector('[class*="success"], [class*="applied"], [class*="thankYou"]') ||
                       /successfully applied|application submitted|thank you/i.test(document.body.innerText);
     if (confirmed) {
@@ -112,13 +116,42 @@
     } else {
       const submitBtn = document.querySelector('button[type="submit"], [class*="submit"]');
       if (submitBtn) { submitBtn.click(); await wait(2000); }
-      chrome.runtime.sendMessage({ type: 'APPLIED', title, company, location, score, url: window.location.href });
+      const submitted = /successfully applied|application submitted|thank you/i.test(document.body.innerText);
+      if (submitted) chrome.runtime.sendMessage({ type: 'APPLIED', title, company, location, score, url: window.location.href });
+      else {
+        chrome.runtime.sendMessage({ type: 'LOG', text: `Naukri: submission not confirmed for "${title}"` });
+        chrome.runtime.sendMessage({ type: 'PAGE_DONE' });
+      }
     }
   }
 
   function isLoginPage() {
     return /nlogin|login|signin/i.test(window.location.href) ||
            (!!document.querySelector('input[type="password"]') && !isSingleJobPage());
+  }
+
+  function findExternalApplyUrl(portalDomain) {
+    const explicit = /apply\s+(?:on|via)\s+(?:the\s+)?(?:(?:company|employer)\s+)?site|company\s+website|external\s+application/i;
+    for (const el of document.querySelectorAll('a, button, [role="button"]')) {
+      const label = (el.innerText || el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      if (!/apply/i.test(label)) continue;
+      const href = el.href || el.getAttribute('data-href') || '';
+      try {
+        const target = new URL(href, window.location.href);
+        const host = target.hostname.toLowerCase();
+        if (/^https?:$/.test(target.protocol) && !(host === portalDomain || host.endsWith('.' + portalDomain))) return target.href;
+      } catch (_) {}
+      if (explicit.test(label)) return window.location.href;
+    }
+    return explicit.test(document.body.innerText || '') ? window.location.href : '';
+  }
+
+  function reportExternalApply(portal, job, externalApplyUrl) {
+    chrome.runtime.sendMessage({
+      type: 'NEEDS_EXTERNAL_APPLY', portal, title: job.title, company: job.company || '',
+      location: job.location || '', score: job.score || 0, url: window.location.href,
+      externalApplyUrl: externalApplyUrl || window.location.href
+    });
   }
 
   function findApplyButton() {

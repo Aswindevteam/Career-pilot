@@ -1,6 +1,5 @@
 import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { NgIf } from '@angular/common';
 import { UserService } from '../../core/services/user';
 import { AuthService } from '../../core/services/auth';
 
@@ -9,7 +8,7 @@ interface NavItem { label: string; icon: string; path: string; }
 @Component({
   selector: 'app-sidebar',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, NgIf],
+  imports: [RouterLink, RouterLinkActive],
   templateUrl: './sidebar.html'
 })
 export class SidebarComponent {

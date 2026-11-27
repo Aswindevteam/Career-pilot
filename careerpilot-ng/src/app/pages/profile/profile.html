@@ -37,10 +37,29 @@
               <button class="jp-btn jp-btn-delete" (click)="deleteProfile(p._id!)">✕</button>
             </div>
           </div>
+          <div class="jp-field" style="margin:0 0 12px">
+            <label>Résumé for this profile</label>
+            @if (p.resumeFile?.originalName) { <small style="display:block;color:var(--muted);margin:4px 0">{{ p.resumeFile?.originalName }} · Upload another file to replace it</small> }
+            <input #resumeInput type="file" accept=".pdf,.txt" style="font-size:12px"
+              (change)="uploadProfileResume(p, resumeInput.files?.[0]); resumeInput.value=''" />
+            <small style="display:block;color:var(--muted);margin-top:4px">Uploading fills the target role, skills, and cities from this résumé.</small>
+          </div>
           <div class="jp-fields">
             <div class="jp-field">
               <label>Target role</label>
               <input type="text" [(ngModel)]="p.role" placeholder="e.g. Backend Engineer" />
+            </div>
+            <div class="jp-field">
+              <label>Experience (years)</label>
+              <input type="number" min="0" max="60" step="1" [(ngModel)]="p.experienceYears" placeholder="e.g. 5" />
+            </div>
+            <div class="jp-field">
+              <label>Minimum salary (LPA)</label>
+              <input type="number" min="0" step="0.1" [(ngModel)]="p.salaryMinLpa" placeholder="e.g. 10" />
+            </div>
+            <div class="jp-field">
+              <label>Maximum salary (LPA, optional)</label>
+              <input type="number" min="0" step="0.1" [(ngModel)]="p.salaryMaxLpa" placeholder="Any maximum" />
             </div>
             <div class="jp-field">
               <label>Skills</label>
@@ -79,6 +98,29 @@
         <div class="prof-field"><label>Daily cap</label><input type="number" [(ngModel)]="dailyCap" /></div>
         <div class="prof-field"><label>Min match %</label><input type="number" [(ngModel)]="minMatch" /></div>
       </div>
+    </div>
+
+    <div class="prof-card">
+      <p class="overline" style="margin:0 0 4px">APPLICATION QUESTION BANK</p>
+      <p class="prof-card-sub">When auto-apply needs an answer it cannot safely guess, it appears here. Saved answers are reused on later applications with the same question.</p>
+      @if (!questions().length) {
+        <p class="prof-card-sub" style="margin:12px 0 0">No application questions need your input yet.</p>
+      }
+      @for (question of questions(); track question._id) {
+        <div class="prof-field" style="margin-top:14px">
+          <label>{{ question.question }}</label>
+          @if (question.jobTitle) { <small style="display:block;color:var(--muted);margin:-5px 0 7px">{{ question.portal | titlecase }} · {{ question.jobTitle }}</small> }
+          @if (question.options?.length) {
+            <select [(ngModel)]="question.answer">
+              <option value="">Choose an answer…</option>
+              @for (option of question.options; track option) { <option [value]="option">{{ option }}</option> }
+            </select>
+          } @else {
+            <input type="text" [(ngModel)]="question.answer" placeholder="Your answer" />
+          }
+          <button class="jp-btn jp-btn-activate" style="margin-top:8px" (click)="saveQuestion(question)">Save answer</button>
+        </div>
+      }
     </div>
 
   </div>

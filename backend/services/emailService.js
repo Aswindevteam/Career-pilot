@@ -13,9 +13,9 @@ function createTransport(refreshToken) {
   });
 }
 
-async function sendOne({ refreshToken, to, subject, body, attachmentPath }) {
+async function sendOne({ refreshToken, to, subject, body, html, attachmentPath }) {
   const t = createTransport(refreshToken);
-  const mail = { from: process.env.GMAIL_USER, to, subject, text: body };
+  const mail = { from: process.env.GMAIL_USER, to, subject, text: body, ...(html ? { html } : {}) };
   if (attachmentPath) mail.attachments = [{ path: attachmentPath }];
   return t.sendMail(mail);
 }

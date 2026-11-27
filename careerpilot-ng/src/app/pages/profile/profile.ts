@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TitleCasePipe } from '@angular/common';
 import { UserService } from '../../core/services/user';
 import { ToastService } from '../../core/services/toast';
-import { User, JobProfile } from '../../core/models';
+import { User, JobProfile, ApplicationQuestion } from '../../core/models';
 
 const PORTALS = ['naukri','shine','linkedin','indeed','hirist'];
 const SKILLS = ['JavaScript','TypeScript','React','Angular','Vue.js','Node.js','Express','Python','Django','Flask','Java','Spring Boot','C#','.NET','Go','Rust','PHP','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','HTML','CSS','Tailwind','GraphQL','REST API','Machine Learning','TensorFlow','Data Science'];
@@ -20,6 +20,7 @@ export class ProfileComponent implements OnInit {
   toast   = inject(ToastService);
   user    = this.userSvc.user;
   saving  = signal(false);
+  questions = signal<ApplicationQuestion[]>([]);
 
   // form fields
   name = '';
@@ -36,6 +37,21 @@ export class ProfileComponent implements OnInit {
     (load$ || { subscribe: (cb: any) => cb({ next: () => this.populate() }) });
     if (this.user()) this.populate();
     else this.userSvc.load().subscribe(() => this.populate());
+    this.loadQuestions();
+  }
+
+  loadQuestions() {
+    this.userSvc.applicationQuestions().subscribe({ next: q => this.questions.set(q), error: () => {} });
+  }
+
+  saveQuestion(question: ApplicationQuestion) {
+    this.userSvc.answerApplicationQuestion(question._id, question.answer || '').subscribe({
+      next: updated => {
+        this.questions.update(items => items.map(item => item._id === updated._id ? updated : item));
+        this.toast.show(updated.answer ? 'Answer saved for future applications' : 'Answer cleared');
+      },
+      error: () => this.toast.show('Could not save answer')
+    });
   }
 
   populate() {
@@ -62,6 +78,7 @@ export class ProfileComponent implements OnInit {
     const body = {
       name: this.name, role: active?.role || '',
       skills: active?.skills || [], cities: active?.cities || [],
+      jobProfiles: this.profiles,
       portals: portalsBody,
       settings: { autoApply: this.autoApply, dailyCap: this.dailyCap, minMatch: this.minMatch }
     };
@@ -97,6 +114,21 @@ export class ProfileComponent implements OnInit {
     profile.cities = [...profile.cities, v]; this.cityInput = '';
   }
   removeCityChip(profile: JobProfile, c: string) { profile.cities = profile.cities.filter(x => x !== c); }
+
+  uploadProfileResume(profile: JobProfile, file?: File) {
+    if (!file || !profile._id) return;
+    this.userSvc.uploadProfileResume(profile._id, file).subscribe({
+      next: updated => {
+        // Replace the item rather than mutating it so Angular refreshes the
+        // bound role, skill, and city fields immediately in zoneless mode.
+        this.profiles = this.profiles.map(item =>
+          item._id === updated._id ? { ...updated } : item
+        );
+        this.toast.show('Résumé saved and profile filled from it');
+      },
+      error: e => this.toast.show(e.error?.error || 'Résumé upload failed')
+    });
+  }
 
   onSkillKey(e: KeyboardEvent, profile: JobProfile, input: HTMLInputElement) {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); this.addSkillChip(profile, input.value); input.value = ''; }

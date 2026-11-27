@@ -107,19 +107,30 @@ bindChipInput('cities-input', 'cities-chips', CITIES);
 // ── Auto-apply state ──
 // Tracks running portals locally { portal: { tabId, applied, skipped } }
 const _aaSessions = {};
+let _todayAppliedByPortal = {};
+let _todayAppliedTotal = 0;
 
 function setPortalRunning(portal, running) {
   const startBtn = document.getElementById(`aa-start-${portal}`);
   const stopBtn  = document.getElementById(`aa-stop-${portal}`);
   if (startBtn) startBtn.style.display = running ? 'none' : '';
-  if (stopBtn)  stopBtn.style.display  = running ? '' : 'none';
+  if (stopBtn)  stopBtn.style.display  = running ? 'inline-flex' : 'none';
   const stopAll = document.getElementById('aa-stop-all');
-  if (stopAll) stopAll.style.display = Object.keys(_aaSessions).length > 0 ? '' : 'none';
+  if (stopAll) stopAll.style.display = Object.keys(_aaSessions).length > 0 ? 'inline-flex' : 'none';
 }
 
 function setPortalStatus(portal, text) {
   const el = document.getElementById(`aa-status-${portal}`);
   if (el) el.textContent = text;
+}
+
+function setPortalCount(portal, applied = 0, skipped = 0) {
+  const total = (_todayAppliedByPortal[portal] || 0) + applied;
+  const el = document.getElementById(`aa-count-${portal}`);
+  if (el) el.textContent = `Today: ${total} applied`;
+  const liveTotal = _todayAppliedTotal + Object.values(_aaSessions).reduce((sum, session) => sum + Number(session.applied || 0), 0);
+  const kpi = document.getElementById('kpi-applied');
+  if (kpi) kpi.textContent = liveTotal;
 }
 
 // ── Start: send START message to background — opens tab in THIS Chrome window ──
@@ -131,7 +142,9 @@ async function startPortalApply(portal) {
 
   try {
     // fetch user settings to pass to background
-    const user = await apiFetch('/users/me');
+    const [user, applications] = await Promise.all([apiFetch('/users/me'), apiFetch('/applications')]);
+    const today = new Date().toDateString();
+    const dailyApplied = (applications || []).filter(a => ['applied','interview','offer'].includes(a.status) && new Date(a.appliedAt || a.createdAt).toDateString() === today).length;
     const profiles = user.jobProfiles || [];
     const active = profiles.find(p => p.isActive) || profiles[0];
     const settings = {
@@ -140,6 +153,10 @@ async function startPortalApply(portal) {
       cities:    active?.cities   || user.cities   || [],
       minMatch:  user.settings?.minMatch  || 75,
       dailyCap:  user.settings?.dailyCap  || 20,
+      dailyApplied,
+      experienceYears: Number(active?.experienceYears || (active?.resumeText || user.resumeText || '').match(/(\d+)\+?\s*years?/i)?.[1] || 0),
+      salaryMinLpa: Number(active?.salaryMinLpa || 0),
+      salaryMaxLpa: Number(active?.salaryMaxLpa || 0),
       email:     user.portals?.[portal]?.email       || '',
       password:  user.portals?.[portal]?.passwordEnc || ''
     };
@@ -159,6 +176,7 @@ async function startPortalApply(portal) {
     if (!resp?.ok) throw new Error(resp?.error || 'Background start failed');
 
     _aaSessions[portal] = { tabId: resp.tabId, applied: 0, skipped: 0 };
+    setPortalCount(portal, 0, 0);
     showToast(`${portal} — opening in this browser`);
     setPortalStatus(portal, 'Tab opened — logging in…');
 
@@ -209,6 +227,7 @@ async function pollBackground(portal) {
     if (applied !== undefined) {
       _aaSessions[portal].applied = applied;
       _aaSessions[portal].skipped = skipped;
+      setPortalCount(portal, applied, skipped);
     }
 
     if (done) {
@@ -235,13 +254,14 @@ async function refreshLog(portal) {
 function togglePortalLog(portal) {
   const panel = document.getElementById(`aa-log-panel-${portal}`);
   if (!panel) return;
-  if (panel.style.display !== 'none') { panel.style.display = 'none'; return; }
-  panel.style.display = '';
+  if (getComputedStyle(panel).display !== 'none') { panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
   refreshLog(portal);
 }
 
 
-function renderAutoApplyPortals(user) {
+function renderAutoApplyPortals(user, todayByPortal = {}) {
+  _todayAppliedByPortal = todayByPortal;
   const container = document.getElementById('aa-portals'); if (!container) return;
   const portals = user?.portals || {};
   const enabled = Object.keys(portals).filter(p => portals[p]?.email);
@@ -261,6 +281,7 @@ function renderAutoApplyPortals(user) {
             ${p.charAt(0).toUpperCase() + p.slice(1)}
           </div>
           <div class="aa-portal-status" id="aa-status-${p}">Idle</div>
+          <div class="aa-portal-status" id="aa-count-${p}">Today: ${(todayByPortal[p] || 0)} applied</div>
         </div>
         <div class="aa-actions">
           <button class="aa-log-btn" id="aa-logbtn-${p}" title="Log">📋</button>
@@ -277,6 +298,23 @@ function renderAutoApplyPortals(user) {
     document.getElementById(`aa-stop-${p}`)?.addEventListener('click', () => stopPortalApply(p));
     document.getElementById(`aa-logbtn-${p}`)?.addEventListener('click', () => togglePortalLog(p));
   });
+
+  // The popup closes whenever the user clicks away. Restore active sessions
+  // from the background service worker when it is opened again, so Stop stays available.
+  chrome.runtime.sendMessage({ type: 'GET_STATUS' }).then(resp => {
+    const sessions = resp?.sessions || {};
+    enabled.forEach(p => {
+      const session = sessions[p];
+      if (!session || session.done) return;
+      _aaSessions[p] = { ...session };
+      setPortalRunning(p, true);
+      const dot = document.getElementById(`aa-dot-${p}`);
+      if (dot) dot.className = 'aa-dot running';
+      setPortalStatus(p, session.lastLog || 'Running…');
+      setPortalCount(p, session.applied || 0, session.skipped || 0);
+      _aaSessions[p].interval = setInterval(() => pollBackground(p), 2000);
+    });
+  }).catch(() => {});
 
   // restore last state
   enabled.forEach(async p => {
@@ -302,33 +340,23 @@ async function loadDashboard() {
   try {
     const [user, apps] = await Promise.all([apiFetch('/users/me'), apiFetch('/applications')]);
 
-    const applied    = apps.length;
-    const interviews = apps.filter(a => a.status === 'interview').length;
-    const offers     = apps.filter(a => a.status === 'offer').length;
-    const rejected   = apps.filter(a => a.status === 'rejected').length;
+    const appliedStatuses = ['applied','interview','offer'];
+    const today = new Date().toDateString();
+    const todayApps = apps.filter(a => appliedStatuses.includes(a.status) && new Date(a.appliedAt || a.createdAt).toDateString() === today);
+    const todayByPortal = {};
+    todayApps.forEach(a => { const p = String(a.portal || 'unknown').toLowerCase(); todayByPortal[p] = (todayByPortal[p] || 0) + 1; });
+    _todayAppliedByPortal = todayByPortal;
+    _todayAppliedTotal = todayApps.length;
 
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('kpi-matches', 0);
-    set('kpi-applied', applied);
-    set('kpi-interviews', interviews);
-    set('kpi-offers', offers);
+    set('kpi-applied', todayApps.length);
 
-    // funnel
-    const base = applied || 1;
-    [['applied', applied, '#638e71'], ['interview', interviews, '#7b6fd4'], ['offer', offers, '#d9a94c'], ['rejected', rejected, '#d96e61']].forEach(([s, n, c]) => {
-      const bar = document.getElementById(`fn-${s}`); const val = document.getElementById(`fn-${s}-n`);
-      if (bar) { bar.style.width = Math.round((n / base) * 100) + '%'; bar.style.background = c; }
-      if (val) val.textContent = n;
-    });
-
-    // auto-apply
-    const settings = user.settings || {};
-    set('aa-cap', settings.dailyCap || 0);
-    set('aa-min', settings.minMatch || 0);
     if (!document.getElementById('aa-portals')?.dataset.rendered) {
-      renderAutoApplyPortals(user);
+      renderAutoApplyPortals(user, todayByPortal);
       const c = document.getElementById('aa-portals');
       if (c) c.dataset.rendered = '1';
+    } else {
+      Object.keys(user?.portals || {}).forEach(p => setPortalCount(p, _aaSessions[p]?.applied || 0, 0));
     }
 
   } catch(e) { console.error('loadDashboard', e); }
@@ -377,6 +405,15 @@ async function loadMatches() {
 }
 document.getElementById('btn-find-jobs')?.addEventListener('click', loadMatches);
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
+}
+function formatAppDate(a) {
+  const d = a.appliedAt || a.skippedAt || a.createdAt;
+  if (!d || Number.isNaN(new Date(d).getTime())) return 'Date unavailable';
+  return new Date(d).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+}
+
 function logoColor(co) {
   const colors = ['#a67f48','#536f9a','#c66f62','#638e71','#7b6fd4','#d9a94c'];
   let h = 0; for (const c of (co||'')) h = ((h << 5) - h + c.charCodeAt(0)) | 0;
@@ -395,7 +432,7 @@ async function loadApplications() {
       board.innerHTML = '<div class="empty-card" style="grid-column:span 2">No applications yet — start auto-apply or add one manually.</div>';
       return;
     }
-    const cols = { applied: [], interview: [], offer: [], saved: [] };
+    const cols = { applied: [], interview: [], offer: [], saved: [], skipped: [] };
     apps.forEach(a => {
       const key = cols[a.status] ? a.status : 'applied';
       cols[key].push(a);
@@ -406,9 +443,11 @@ async function loadApplications() {
       col.innerHTML = `<div class="kanban-col-title">${status.toUpperCase()} <span>${list.length}</span></div>` +
         (list.length
           ? list.map(a => `<div class="track-card ${status === 'interview' ? 'interview' : ''}">
-              <b>${a.job?.title || 'Job'}</b>
-              <div style="font-size:10px;color:var(--muted);margin:2px 0">${a.job?.company || ''}</div>
-              <small>${a.portal || ''} · ${new Date(a.appliedAt).toLocaleDateString('en-IN', {day:'numeric',month:'short'})}</small>
+              <b>${escapeHtml(a.job?.title || 'Job')}</b>
+              <div style="font-size:10px;color:var(--muted);margin:2px 0">${escapeHtml(a.job?.company || '')}</div>
+              <small>${a.portal || ''} · ${status === 'skipped' ? 'Skipped' : 'Applied'}: ${formatAppDate(a)}</small>
+              ${status === 'skipped' ? `<div style="font-size:10px;color:#b44;margin-top:5px">Reason: ${escapeHtml(a.skipReason || 'filtered')}</div><div style="font-size:10px;color:var(--muted);margin-top:3px">Missing skills: ${escapeHtml((a.missingSkills || []).join(', ') || 'None')}</div>` : ''}
+              ${a.job?.description ? `<details style="margin-top:5px;font-size:10px;color:var(--muted)"><summary>Job description</summary><p style="white-space:pre-wrap;max-height:100px;overflow:auto">${escapeHtml(a.job.description)}</p></details>` : ''}
             </div>`).join('')
           : '<div class="empty-card">None</div>'
         );
@@ -699,7 +738,16 @@ document.getElementById('register-submit')?.addEventListener('click', async () =
 
 // ── Open full web dashboard ──
 document.getElementById('open-webapp')?.addEventListener('click', () => {
-  chrome.tabs.create({ url: 'http://127.0.0.1:8080' });
+  chrome.tabs.create({ url: 'http://localhost:4200' });
+});
+
+document.getElementById('extension-logout')?.addEventListener('click', async () => {
+  for (const portal of Object.keys(_aaSessions)) await stopPortalApply(portal, false);
+  clearToken();
+  document.getElementById('login-email').value = '';
+  document.getElementById('login-password').value = '';
+  showLoginPage();
+  showToast('Signed out of the extension');
 });
 
 // ── Boot ──

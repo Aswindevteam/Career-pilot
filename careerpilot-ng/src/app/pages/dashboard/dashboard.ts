@@ -5,7 +5,7 @@ import { UserService } from '../../core/services/user';
 import { ApplicationService } from '../../core/services/application';
 import { AutomationService } from '../../core/services/automation';
 import { ToastService } from '../../core/services/toast';
-import { Application, User } from '../../core/models';
+import { Application, User, SkipAnalytics } from '../../core/models';
 
 @Component({
   selector: 'app-dashboard',
@@ -24,11 +24,39 @@ export class DashboardComponent implements OnInit {
 
   apps     = signal<Application[]>([]);
   loading  = signal(true);
+  analytics = signal<SkipAnalytics>({ total: 0, applied: 0, skipped: 0, reasons: [], missingSkills: [], daily: [] });
 
-  get applied()    { return this.apps().length; }
+  get dailySeries() {
+    const appliedStatuses = new Set(['applied', 'interview', 'offer']);
+    const skippedStatuses = new Set(['skipped']);
+    const records = this.apps();
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() - (6 - index));
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const sameDay = (a: Application) => { const d = new Date(a.appliedAt || a.skippedAt || a.createdAt || ''); return !Number.isNaN(d.getTime()) && d.getFullYear() === date.getFullYear() && d.getMonth() === date.getMonth() && d.getDate() === date.getDate(); };
+      return { date: key, applied: records.filter(a => sameDay(a) && appliedStatuses.has(a.status)).length, skipped: records.filter(a => sameDay(a) && skippedStatuses.has(a.status)).length };
+    });
+  }
+  get dailyMax() { return Math.max(1, ...this.dailySeries.map(d => d.applied + d.skipped)); }
+  dayLabel(date: string) { return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' }); }
+  dailyHeight(value: number) { return value ? Math.max(6, Math.round((value / this.dailyMax) * 100)) : 0; }
+
+  get applied()    { return this.apps().filter(a => ['applied','interview','offer'].includes(a.status)).length; }
   get interviews() { return this.apps().filter(a => a.status === 'interview').length; }
   get offers()     { return this.apps().filter(a => a.status === 'offer').length; }
   get rejected()   { return this.apps().filter(a => a.status === 'rejected').length; }
+
+  get activeProfile() { return this.user()?.jobProfiles?.find(p => p.isActive) || this.user()?.jobProfiles?.[0]; }
+
+  get missingSkills() {
+    const profileSkills = new Set((this.activeProfile?.skills || []).map(s => this.skillKey(s)));
+    return this.analytics().missingSkills.filter(row => !profileSkills.has(this.skillKey(row.skill)));
+  }
+
+  private skillKey(value: string): string {
+    const key = String(value || '').toLowerCase().replace(/\s+/g, '');
+    return ({ js: 'javascript', javascript: 'javascript', ts: 'typescript', typescript: 'typescript', nodejs: 'node.js', 'node.js': 'node.js', html5: 'html', css3: 'css', restapi: 'rest' } as Record<string, string>)[key] || key;
+  }
 
   get enabledPortals(): string[] {
     const p = this.user()?.portals || {};
@@ -50,7 +78,7 @@ export class DashboardComponent implements OnInit {
 
   get byPortal(): { portal: string; count: number }[] {
     const map: Record<string, number> = {};
-    this.apps().forEach(a => { const p = a.portal || 'other'; map[p] = (map[p] || 0) + 1; });
+    this.apps().filter(a => ['applied','interview','offer'].includes(a.status)).forEach(a => { const p = a.portal || 'other'; map[p] = (map[p] || 0) + 1; });
     return Object.entries(map).map(([portal, count]) => ({ portal, count }))
       .sort((a, b) => b.count - a.count);
   }
@@ -58,7 +86,7 @@ export class DashboardComponent implements OnInit {
   get portalMax(): number { return this.byPortal[0]?.count || 1; }
 
   get kanbanCols() {
-    const cols: Record<string, Application[]> = { applied: [], interview: [], offer: [], saved: [] };
+    const cols: Record<string, Application[]> = { applied: [], interview: [], offer: [], saved: [], skipped: [] };
     this.apps().forEach(a => { const k = cols[a.status] ? a.status : 'applied'; cols[k].push(a); });
     return Object.entries(cols).map(([status, items]) => ({ status, items }));
   }
@@ -66,6 +94,7 @@ export class DashboardComponent implements OnInit {
   ngOnInit() {
     if (!this.user()) this.userSvc.load().subscribe();
     this.appSvc.getAll().subscribe({ next: a => { this.apps.set(a); this.loading.set(false); }, error: () => this.loading.set(false) });
+    this.appSvc.getAnalytics().subscribe({ next: a => this.analytics.set(a), error: () => {} });
   }
 
   startPortal(portal: string) {
@@ -77,6 +106,15 @@ export class DashboardComponent implements OnInit {
 
   stopPortal(portal: string) {
     this.autoSvc.stop(portal).subscribe({ next: () => this.toast.show(`${portal} stopped`), error: () => {} });
+  }
+
+  addMissingSkill(skill: string) {
+    const profile = this.activeProfile;
+    if (!profile?._id || profile.skills.includes(skill)) return;
+    this.userSvc.updateJobProfile(profile._id, { skills: [...profile.skills, skill] }).subscribe({
+      next: profiles => { this.userSvc.user.update(u => u ? { ...u, jobProfiles: profiles } : u); this.toast.show(`${skill} added to your active profile`); },
+      error: () => this.toast.show(`Could not add ${skill}`)
+    });
   }
 
   stopAll() {
@@ -110,8 +148,9 @@ export class DashboardComponent implements OnInit {
     return !!this.sessions()[portal]?.running;
   }
 
-  formatDate(d: string): string {
-    return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  formatDate(d?: string): string {
+    if (!d || Number.isNaN(new Date(d).getTime())) return 'Date unavailable';
+    return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   logoColor(co?: string): string {

@@ -13,7 +13,14 @@ router.get('/', auth, async (req, res) => {
 });
 
 router.post('/', auth, async (req, res) => {
-  const job = await Job.create(req.body);
+  const { title, company, location, portal, url, description, skills, salary, matchScore, source,
+    applicationRoute, externalApplyUrl } = req.body;
+  const fields = { title, company, location, portal, url, description, skills, salary, matchScore, source };
+  if (applicationRoute && ['portal', 'external', 'unknown'].includes(applicationRoute)) fields.applicationRoute = applicationRoute;
+  if (externalApplyUrl) fields.externalApplyUrl = externalApplyUrl;
+  const job = url
+    ? await Job.findOneAndUpdate({ portal, url }, { $set: fields }, { new: true, upsert: true, setDefaultsOnInsert: true })
+    : await Job.create(fields);
   res.json(job);
 });
 

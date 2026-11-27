@@ -5,6 +5,8 @@ const JobSchema = new mongoose.Schema({
   location: String,
   portal: { type: String, enum: ['naukri','shine','linkedin','indeed','hirist','company','other'] },
   url: String,
+  applicationRoute: { type: String, enum: ['portal','external','unknown'], default: 'unknown' },
+  externalApplyUrl: String,
   description: String,
   skills: [String],
   salary: String,

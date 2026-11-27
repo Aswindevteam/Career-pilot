@@ -434,7 +434,7 @@ async function loadDashboard() {
     if (progressSpan) progressSpan.style.width = pct + '%';
 
     // ── KPIs ──
-    const applied   = apps.length;
+    const applied   = apps.filter(a => ['applied','interview','offer','rejected'].includes(a.status)).length;
     const interviews= apps.filter(a => a.status === 'interview').length;
     const offers    = apps.filter(a => a.status === 'offer').length;
     const rejected  = apps.filter(a => a.status === 'rejected').length;
@@ -578,17 +578,87 @@ async function loadDashboard() {
     const kanban = document.querySelector('.kanban');
     if (kanban) {
       kanban.innerHTML = '';
-      const cols = { saved:[], applied:[], interview:[], offer:[] };
+      const cols = { saved:[], needs_external_apply:[], applied:[], interview:[], offer:[] };
       apps.forEach(a => {
-        const key = a.status === 'rejected' ? 'applied' : (cols[a.status] ? a.status : 'applied');
+        const key = a.status === 'rejected' ? 'applied' : a.status === 'skipped' ? 'saved' : (cols[a.status] ? a.status : 'applied');
         cols[key].push(a);
       });
       Object.entries(cols).forEach(([status, list]) => {
-        const div = document.createElement('div');
-        div.innerHTML = `<p class="column-title">${status.toUpperCase()} <span>${list.length}</span></p>` +
-          (list.length ? list.map(a => `<article class="track-card ${status==='interview'?'interview':''}"><b>${a.job?.title||'Job'}</b><p>${a.job?.company||''}</p><small>${a.portal||''} · ${new Date(a.appliedAt).toLocaleDateString()}</small></article>`).join('') : '<div class="empty-card">No items</div>');
-        kanban.appendChild(div);
+        const section = document.createElement('div');
+        const heading = document.createElement('p');
+        heading.className = 'column-title';
+        heading.textContent = (status === 'needs_external_apply' ? 'NEEDS EXTERNAL APPLY' : status.toUpperCase()) + ' ' + list.length;
+        section.appendChild(heading);
+        if (!list.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-card';
+          empty.textContent = 'No items';
+          section.appendChild(empty);
+        }
+        list.forEach(a => {
+          const card = document.createElement('article');
+          card.className = 'track-card' + (status === 'interview' ? ' interview' : '') + (status === 'needs_external_apply' ? ' external' : '');
+          const title = document.createElement('b');
+          title.textContent = a.job?.title || 'Job';
+          const company = document.createElement('p');
+          company.textContent = a.job?.company || '';
+          const meta = document.createElement('small');
+          const cardDate = status === 'needs_external_apply' ? (a.createdAt || a.appliedAt) : (a.appliedAt || a.createdAt);
+          meta.textContent = (status === 'needs_external_apply' ? 'Detected · ' : (a.portal || '') + ' · ') + (cardDate ? new Date(cardDate).toLocaleDateString() : '');
+          card.append(title, company, meta);
+          if (status === 'needs_external_apply') {
+            const actionRow = document.createElement('div');
+            actionRow.className = 'external-apply-actions';
+            actionRow.style.display = 'flex';
+            actionRow.style.flexWrap = 'wrap';
+            actionRow.style.alignItems = 'center';
+            actionRow.style.gap = '8px';
+            const rawUrl = a.externalApplyUrl || a.job?.externalApplyUrl || a.job?.url || '';
+            let applicationUrl = '';
+            try {
+              const parsed = new URL(rawUrl, window.location.href);
+              if (/^https?:$/.test(parsed.protocol)) applicationUrl = parsed.href;
+            } catch (_) {}
+            if (applicationUrl) {
+              const link = document.createElement('a');
+              link.href = applicationUrl;
+              link.style.color = '#41694b';
+              link.style.fontSize = '10px';
+              link.style.fontWeight = '700';
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.textContent = 'Open job / application ↗';
+              actionRow.appendChild(link);
+            }
+            const markApplied = document.createElement('button');
+            markApplied.type = 'button';
+            markApplied.className = 'mark-applied-btn';
+            markApplied.dataset.markApplied = a._id;
+            markApplied.textContent = 'Mark submitted';
+            markApplied.style.border = '0';
+            markApplied.style.borderRadius = '6px';
+            markApplied.style.padding = '6px 8px';
+            markApplied.style.cursor = 'pointer';
+            actionRow.appendChild(markApplied);
+            card.appendChild(actionRow);
+          }
+          section.appendChild(card);
+        });
+        kanban.appendChild(section);
       });
+      kanban.onclick = async event => {
+        const button = event.target.closest('[data-mark-applied]');
+        if (!button) return;
+        button.disabled = true;
+        try {
+          await api('/applications/' + encodeURIComponent(button.dataset.markApplied), { method: 'PATCH', body: JSON.stringify({ status: 'applied' }) });
+          showToast('Marked as submitted');
+          await loadDashboard();
+        } catch (error) {
+          button.disabled = false;
+          showToast('Could not update application');
+        }
+      };
     }
 
   } catch (e) { console.error(e); }
@@ -708,6 +778,55 @@ document.querySelector('[data-action="find-jobs"]')?.addEventListener('click', a
       showToast(jobs.length + ' matches loaded.');
     }
   } catch(e){ showToast('Failed to load matches'); }
+});
+async function searchExternalJobs(walkin = false) {
+  try {
+    const user = await api('/users/me');
+    const profile = user.jobProfiles?.find(p => p.isActive);
+    const role = (user.role || profile?.role || '').trim();
+    const cities = (user.cities?.length ? user.cities : profile?.cities || []).join(' OR ');
+    if (!role) { showToast('Add a target role in Profile first.'); return; }
+    const query = [role, cities, walkin ? 'walk-in interview' : 'jobs'].filter(Boolean).join(' ');
+    const url = walkin
+      ? 'https://www.google.com/search?q=' + encodeURIComponent(query + ' walk-in interview jobs')
+      : 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&ibp=htl;jobs';
+    window.open(url, '_blank', 'noopener,noreferrer');
+  } catch (e) { showToast('Could not load your job profile.'); }
+}
+document.getElementById('search-google-jobs')?.addEventListener('click', () => searchExternalJobs(false));
+document.getElementById('search-walkins')?.addEventListener('click', () => searchExternalJobs(true));
+
+const interviewBank = [
+  'Walk me through your background and how it connects to this role.',
+  'What kind of team and problems help you do your best work?',
+  'Why are you interested in this position?',
+  'Tell me about a difficult project and how you got it back on track.',
+  'Describe a disagreement with a teammate and how you resolved it.',
+  'What is a piece of feedback that changed how you work?',
+  'How would you design a reliable, maintainable solution for a new feature?',
+  'How do you debug a production issue you cannot reproduce locally?',
+  'How do you evaluate trade-offs between speed, cost, and maintainability?'
+];
+document.getElementById('generate-interview-questions')?.addEventListener('click', () => {
+  const role = document.getElementById('prep-role')?.value.trim();
+  const skills = document.getElementById('prep-skills')?.value.split(',').map(s => s.trim()).filter(Boolean) || [];
+  if (!role) { showToast('Enter a target role first.'); return; }
+  const questions = interviewBank.slice();
+  if (skills.length) questions.splice(6, 0, 'Explain a project where you used ' + skills.slice(0, 3).join(', ') + ' and the trade-offs you made.');
+  const key = 'careerpilot-interview-' + role.toLowerCase();
+  const list = document.getElementById('interview-question-list');
+  list.replaceChildren();
+  questions.forEach((question, index) => {
+    const card = document.createElement('label'); card.className = 'interview-question';
+    const title = document.createElement('strong'); title.textContent = (index + 1) + '. ' + question;
+    const answer = document.createElement('textarea'); answer.placeholder = 'Draft your answer here…';
+    try { answer.value = JSON.parse(localStorage.getItem(key) || '{}')[index] || ''; } catch (_) {}
+    answer.addEventListener('input', () => {
+      let saved = {}; try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
+      saved[index] = answer.value; localStorage.setItem(key, JSON.stringify(saved));
+    });
+    card.append(title, answer); list.appendChild(card);
+  });
 });
 document.querySelector('[data-action="complete-profile"]')?.addEventListener('click', async () => {
   try {

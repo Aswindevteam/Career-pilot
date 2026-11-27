@@ -13,7 +13,7 @@
 
 <!-- KPI strip -->
 <div class="db-kpi-strip">
-  <div class="db-kpi"><span class="db-kpi-icon" style="background:var(--purple)">⌁</span><div><strong>0</strong><span>Matches</span></div></div>
+  <div class="db-kpi"><span class="db-kpi-icon" style="background:var(--purple)">●</span><div><strong>0</strong><span>Matches</span></div></div>
   <div class="db-kpi-sep"></div>
   <div class="db-kpi"><span class="db-kpi-icon" style="background:var(--peach)">↗</span><div><strong>{{ applied }}</strong><span>Applied</span></div></div>
   <div class="db-kpi-sep"></div>
@@ -92,25 +92,37 @@
 
 </div><!-- /db-grid -->
 
-<!-- Kanban tracker -->
-<section class="tracker" style="margin-top:32px">
-  <div class="section-title">
-    <div><p class="overline">APPLICATION TRACKER</p><h2>Keep every opportunity moving</h2></div>
-    <a class="link-button" routerLink="/applications">View all →</a>
+<!-- Search and skip insights -->
+<section class="db-card" style="margin-top:24px">
+  <div class="db-card-header"><div><p class="overline" style="margin:0">SEARCH INSIGHTS</p><h3>What the auto-apply worker found</h3></div><span style="font-size:12px;color:var(--muted)">{{ analytics().total }} jobs recorded</span></div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 18px">
+    <span class="insight-chip">Appeared <b>{{ analytics().total }}</b></span>
+    <span class="insight-chip">Applied <b>{{ applied }}</b></span>
+    <span class="insight-chip">Skipped <b>{{ analytics().skipped }}</b></span>
   </div>
-  <div class="kanban">
-    @for (col of kanbanCols; track col.status) {
-      <div>
-        <p class="column-title">{{ col.status | uppercase }} <span>{{ col.items.length }}</span></p>
-        @if (!col.items.length) { <div class="empty-card">No items</div> }
-        @for (a of col.items; track a._id) {
-          <article class="track-card" [class.interview]="col.status === 'interview'">
-            <b>{{ a.job?.title || 'Job' }}</b>
-            <p>{{ a.job?.company || '' }}</p>
-            <small>{{ a.portal || '' }} · {{ formatDate(a.appliedAt) }}</small>
-          </article>
-        }
-      </div>
-    }
+  @if (activeProfile) {
+    <p style="font-size:12px;color:var(--muted);margin:0 0 14px">Filters: <b>{{ activeProfile?.role }}</b> · Skills: {{ activeProfile?.skills?.join(', ') || 'none' }} · Locations: {{ activeProfile?.cities?.join(', ') || 'anywhere' }} · Experience: {{ activeProfile?.experienceYears || 'any' }} years · Salary: {{ activeProfile?.salaryMinLpa ? ('₹' + activeProfile?.salaryMinLpa + ' LPA') : 'any' }}{{ activeProfile?.salaryMaxLpa ? ('–₹' + activeProfile?.salaryMaxLpa + ' LPA') : '+' }}</p>
+  }
+  <div style="margin:4px 0 24px"><p class="overline" style="margin:0 0 10px">DAILY ACTIVITY</p>
+    <div class="daily-chart" aria-label="Daily applications and skips">
+      @for (day of dailySeries; track day.date) {
+        <div class="daily-bar-col" title="{{ dayLabel(day.date) }}: {{ day.applied }} applied, {{ day.skipped }} skipped">
+          <div class="daily-bar-track"><div class="daily-bar applied" [style.height.%]="dailyHeight(day.applied)" [style.opacity]="day.applied ? 1 : .16"></div><div class="daily-bar skipped" [style.height.%]="dailyHeight(day.skipped)" [style.opacity]="day.skipped ? 1 : .16"></div></div>
+          <small>{{ dayLabel(day.date) }}</small>
+        </div>
+      }
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px"><span style="color:#638e71">■</span> Applied &nbsp; <span style="color:#d96e61">■</span> Skipped</div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+    <div><p class="overline" style="margin:0 0 8px">WHY JOBS WERE SKIPPED</p>
+      @if (!analytics().reasons.length) { <p class="db-empty">No skipped jobs recorded yet.</p> }
+      @for (row of analytics().reasons; track row.reason) { <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><span>{{ row.reason | titlecase }}</span><b>{{ row.count }}</b></div> }
+    </div>
+    <div><p class="overline" style="margin:0 0 8px">MISSING SKILLS IN JOBS</p>
+      @if (!missingSkills.length) { <p class="db-empty">No missing skills detected yet.</p> }
+      @for (row of missingSkills; track row.skill) { <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><span>{{ row.skill }}</span><span style="display:flex;gap:8px;align-items:center"><b>{{ row.count }}</b><button class="link-button" style="border:0;background:none;padding:0;cursor:pointer" (click)="addMissingSkill(row.skill)">+ Add</button></span></div> }
+      @if (missingSkills.length) { <a routerLink="/profile" class="link-button" style="display:inline-block;margin-top:10px">Add skills in Profile →</a> }
+    </div>
   </div>
 </section>

@@ -1,9 +1,25 @@
+export interface ApplicationQuestion {
+  _id: string;
+  question: string;
+  answer: string;
+  options: string[];
+  portal?: string;
+  jobTitle?: string;
+  jobUrl?: string;
+  lastSeenAt: string;
+}
+
 export interface JobProfile {
   _id?: string;
   label: string;
   role: string;
   skills: string[];
   cities: string[];
+  experienceYears?: number;
+  salaryMinLpa?: number;
+  salaryMaxLpa?: number;
+  resumeText?: string;
+  resumeFile?: ResumeFile;
   isActive: boolean;
 }
 
@@ -42,14 +58,17 @@ export interface Job {
   portal: string;
   url: string;
   skills: string[];
+  description?: string;
   matchScore: number;
 }
 
 export interface Application {
   _id: string;
   job: Job;
-  status: 'applied' | 'interview' | 'offer' | 'rejected' | 'skipped';
-  appliedAt: string;
+  status: 'applied' | 'interview' | 'offer' | 'rejected' | 'skipped' | 'needs_external_apply';
+  appliedAt?: string;
+  skippedAt?: string;
+  createdAt?: string;
   portal: string;
   matchScore: number;
 }
@@ -60,4 +79,11 @@ export interface PortalStatus {
   ts: number;
   portal?: string;
   stale?: boolean;
+}
+
+export interface SkipAnalytics {
+  total: number; applied: number; skipped: number;
+  reasons: { reason: string; count: number }[];
+  missingSkills: { skill: string; count: number }[];
+  daily: { date: string; applied: number; skipped: number }[];
 }

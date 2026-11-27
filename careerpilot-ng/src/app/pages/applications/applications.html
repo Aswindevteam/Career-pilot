@@ -1,24 +1,26 @@
 <div class="section-title">
-  <div><p class="overline">APPLICATION TRACKER</p><h2>Keep every opportunity moving</h2></div>
+  <div><p class="overline">APPLICATION TRACKER</p><h2>All opportunities</h2></div>
   <span style="font-size:12px;color:var(--muted)">{{ apps().length }} total</span>
 </div>
+
+<div class="application-grid-shell">
+  <div class="application-grid-toolbar">
+    <label class="grid-search"><span>⌕</span><input [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search job, company, portal..." /></label>
+    <div class="grid-controls">
+      <label>PORTAL<select [ngModel]="portal()" (ngModelChange)="portal.set($event)"><option value="all">All portals</option><option value="shine">Shine</option><option value="naukri">Naukri</option><option value="indeed">Indeed</option><option value="linkedin">LinkedIn</option><option value="hirist">Hirist</option></select></label>
+      <label>STATUS<select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All statuses</option><option value="applied">Applied</option><option value="skipped">Skipped</option><option value="needs_external_apply">Needs external apply</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="saved">Saved</option><option value="rejected">Rejected</option></select></label>
+      <button class="grid-refresh" (click)="status.set('all'); portal.set('all'); search.set('')" title="Reset filters">↻</button>
+    </div>
+  </div>
+  <div class="grid-loaded">Loaded {{ rows().length }} of {{ apps().length }} applications</div>
+
 
 @if (loading()) {
   <div class="empty-card">Loading…</div>
 } @else {
-  <div class="kanban">
-    @for (status of statuses; track status) {
-      <div>
-        <p class="column-title">{{ status | uppercase }} <span>{{ col(status).length }}</span></p>
-        @if (!col(status).length) { <div class="empty-card">No items</div> }
-        @for (a of col(status); track a._id) {
-          <article class="track-card" [class.interview]="status === 'interview'">
-            <b>{{ a.job?.title || 'Job' }}</b>
-            <p>{{ a.job?.company || '' }}</p>
-            <small>{{ a.portal || '' }} · {{ formatDate(a.appliedAt) }}</small>
-          </article>
-        }
-      </div>
-    }
+  <div class="ag-theme-quartz careerpilot-grid">
+    <ag-grid-angular (rowDoubleClicked)="openJob($event.data)" [rowData]="rows()" [columnDefs]="columnDefs" [defaultColDef]="defaultColDef" [theme]="'legacy'" [pagination]="true" [paginationPageSize]="10" [paginationPageSizeSelector]="pageSizeSelector" [animateRows]="true" [rowHeight]="42" [headerHeight]="42" [floatingFiltersHeight]="34" [suppressContextMenu]="false" style="width:100%;height:560px"></ag-grid-angular>
   </div>
 }
+
+</div>

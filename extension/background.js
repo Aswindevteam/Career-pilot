@@ -51,6 +51,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: true });
       break;
 
+    case 'NEEDS_EXTERNAL_APPLY':
+      handleExternalApply(msg, sender.tab);
+      sendResponse({ ok: true });
+      break;
+
     case 'SKIPPED':
       handleSkipped(msg, sender.tab);
       sendResponse({ ok: true });
@@ -92,11 +97,12 @@ async function startSession(portal, token, settings) {
     applied: 0, skipped: 0,
     lastLog: 'Opening ' + portal + '…',
     done: null,
-    startedAt: Date.now()
+    startedAt: Date.now(),
+    visitedSearchPages: new Set()
   };
 
   // push skills/minMatch into storage so content scripts can read them
-  chrome.storage.local.set({
+  await chrome.storage.local.set({
     [`settings_${portal}`]: settings,
     minMatch: settings.minMatch || 75,
     skills: settings.skills || []
@@ -104,7 +110,7 @@ async function startSession(portal, token, settings) {
 
   addLog(`Starting ${portal}`, portal);
 
-  const url = searchUrl(portal, settings.role || 'Software Engineer');
+  const url = searchUrl(portal, settings.role || 'Software Engineer', settings.skills || [], settings.cities || []);
   try {
     const tab = await chrome.tabs.create({ url, active: true });
     _sessions[portal].tabId = tab.id;
@@ -148,7 +154,12 @@ function handleJobFound(msg, tab) {
   const portal = portalOf(tab);
   if (!portal || !_sessions[portal]) return;
   const s = _sessions[portal];
-  s.jobUrls  = msg.urls || [];
+  const currentUrl = tab?.url || '';
+  if (currentUrl) s.visitedSearchPages.add(currentUrl);
+  const discoveredPages = (msg.nextPages || []).filter(url => !s.visitedSearchPages.has(url));
+  s.pendingSearchPages = [...new Set([...(s.pendingSearchPages || []), ...discoveredPages])]
+    .filter(url => !s.visitedSearchPages.has(url));
+  s.jobUrls  = [...new Set([...(s.jobUrls || []).slice(s.jobIndex || 0), ...(msg.urls || [])])];
   s.jobIndex = 0;
   addLog(`Found ${s.jobUrls.length} jobs on ${portal}`, portal);
   nextJob(portal);
@@ -167,15 +178,26 @@ function handleApplied(msg, tab) {
   setTimeout(() => nextJob(portal), 2500);
 }
 
+function handleExternalApply(msg, tab) {
+  const portal = msg.portal || portalOf(tab);
+  if (!portal || !_sessions[portal]) return;
+  const line = '↗ Needs external application: "' + msg.title + '"';
+  addLog(line, portal);
+  _sessions[portal].lastLog = line;
+  reportJobToBackend(msg, portal, 'external');
+  setTimeout(() => nextJob(portal), 900);
+}
+
 // Content script skipped a job (score too low)
 function handleSkipped(msg, tab) {
   const portal = msg.portal || portalOf(tab);
   if (!portal || !_sessions[portal]) return;
   const s = _sessions[portal];
   s.skipped++;
-  const line = `○ Skipped: "${msg.title}" (${msg.score}%)`;
+  const line = `○ Skipped: "${msg.title}" (${msg.reason || 'filtered'})`;
   addLog(line, portal);
   s.lastLog = line;
+  reportJobToBackend({ ...msg, url: msg.url || tab?.url || '', location: msg.location || '', company: msg.company || '' }, portal, 'skipped');
   setTimeout(() => nextJob(portal), 800);
 }
 
@@ -204,7 +226,7 @@ function handleLoginDone(msg, tab) {
     addLog(`Login successful on ${portal}`, portal);
     s.lastLog = 'Logged in ✓';
     // reload the search URL now that we're logged in
-    const url = searchUrl(portal, s.settings.role || 'Software Engineer');
+    const url = searchUrl(portal, s.settings.role || 'Software Engineer', s.settings.skills || [], s.settings.cities || []);
     chrome.tabs.update(tab.id, { url });
   } else {
     addLog(`Login FAILED on ${portal} — check credentials in Profile`, portal);
@@ -223,6 +245,15 @@ function nextJob(portal) {
   const { jobUrls, jobIndex, settings } = s;
 
   if (jobIndex >= jobUrls.length) {
+    const nextPage = s.pendingSearchPages?.shift();
+    if (nextPage) {
+      s.jobUrls = [];
+      s.jobIndex = 0;
+      s.visitedSearchPages.add(nextPage);
+      s.lastLog = `Loading more jobs (${s.pendingSearchPages.length + 1} pages left)`;
+      chrome.tabs.update(s.tabId, { url: nextPage });
+      return;
+    }
     const line = `Done. Applied: ${s.applied}, Skipped: ${s.skipped}`;
     addLog(`${portal}: ${line}`, portal);
     s.lastLog = line;
@@ -232,7 +263,7 @@ function nextJob(portal) {
     return;
   }
 
-  if (s.applied >= (settings.dailyCap || 20)) {
+  if ((s.applied + Number(settings.dailyApplied || 0)) >= (settings.dailyCap || 20)) {
     addLog(`${portal}: daily cap reached`, portal);
     s.lastLog = `Daily cap (${settings.dailyCap}) reached`;
     s.done = 'done';
@@ -264,44 +295,49 @@ function injectLogin(email, password, portal) {
 
   async function tryLogin() {
     // common selectors across portals
-    const emailSels  = ['input[type="email"]', 'input[name="email"]', '#usernameField', 'input[placeholder*="email" i]', 'input[placeholder*="Email" i]'];
-    const passSels   = ['input[type="password"]', '#passwordField'];
-    const submitSels = ['button[type="submit"]', 'input[type="submit"]', 'button:contains("Login")', 'button:contains("Sign in")', '.loginButton'];
+    const emailSels  = ['#id_email', 'input[type="email"]', 'input[name="email"]', '#usernameField', 'input[placeholder*="email" i]', 'input[placeholder*="Email" i]'];
+    const passSels   = ['#id_password', 'input[type="password"]', '#passwordField'];
+    const submitSels = ['#btn_login', 'button[type="submit"]', 'input[type="submit"]', '.loginButton'];
 
-    let emailField, passField;
-    for (const sel of emailSels) {
-      emailField = document.querySelector(sel);
-      if (emailField) break;
-    }
-    for (const sel of passSels) {
-      passField = document.querySelector(sel);
-      if (passField) break;
-    }
+    const visible = el => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+    const firstVisible = selectors => {
+      for (const sel of selectors) {
+        try {
+          const match = [...document.querySelectorAll(sel)].find(visible);
+          if (match) return match;
+        } catch (_) {}
+      }
+      return null;
+    };
+
+    const emailField = firstVisible(emailSels);
+    const passField = firstVisible(passSels);
 
     if (!emailField || !passField) {
       chrome.runtime.sendMessage({ type: 'LOGIN_DONE', portal, success: false });
       return;
     }
 
+    const setValue = (el, value) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter ? setter.call(el, value) : el.value = value;
+    };
     emailField.focus();
-    emailField.value = email;
+    setValue(emailField, email);
     emailField.dispatchEvent(new Event('input', { bubbles: true }));
     emailField.dispatchEvent(new Event('change', { bubbles: true }));
     await wait(400);
 
     passField.focus();
-    passField.value = password;
+    setValue(passField, password);
     passField.dispatchEvent(new Event('input', { bubbles: true }));
     passField.dispatchEvent(new Event('change', { bubbles: true }));
     await wait(400);
 
     // submit
-    let submitted = false;
-    for (const sel of submitSels) {
-      const btn = document.querySelector(sel);
-      if (btn) { btn.click(); submitted = true; break; }
-    }
-    if (!submitted) passField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const submit = firstVisible(submitSels);
+    if (submit) submit.click();
+    else passField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
     await wait(4000);
 
@@ -318,7 +354,7 @@ function injectLogin(email, password, portal) {
 // ════════════════════════════════════════
 //  BACKEND REPORTING
 // ════════════════════════════════════════
-async function reportJobToBackend(job, portal) {
+async function reportJobToBackend(job, portal, route = 'portal') {
   const s = _sessions[portal];
   if (!s?.token) return;
   try {
@@ -326,17 +362,27 @@ async function reportJobToBackend(job, portal) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
       body: JSON.stringify({
-        title: job.title, company: job.company, location: job.location || '',
-        portal, url: job.url, matchScore: job.score || 0
+        title: job.title, company: job.company, location: job.location || '', description: (job.description || job.text || '').slice(0, 15000),
+        portal, url: job.url, matchScore: job.score || 0,
+        applicationRoute: route, externalApplyUrl: route === 'external' ? (job.externalApplyUrl || '') : '',
+        skipReason: job.reason || '', missingSkills: job.missingSkills || [], filterSnapshot: { role: s.settings.role || '', skills: s.settings.skills || [], cities: s.settings.cities || [], experienceYears: s.settings.experienceYears || 0, minMatch: s.settings.minMatch || 0, salaryMinLpa: s.settings.salaryMinLpa || 0, salaryMaxLpa: s.settings.salaryMaxLpa || 0 }
       })
     });
     const jData = await jRes.json();
-    await fetch(`${API}/applications`, {
+    if (!jRes.ok || !jData._id) throw new Error(jData.error || 'Job record was not saved');
+    const aRes = await fetch(`${API}/applications`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
-      body: JSON.stringify({ jobId: jData._id, portal, matchScore: job.score || 0 })
+      body: JSON.stringify({
+        jobId: jData._id, portal, matchScore: job.score || 0,
+        status: route === 'external' ? 'needs_external_apply' : (route === 'skipped' ? 'skipped' : 'applied'),
+        applicationRoute: route, externalApplyUrl: route === 'external' ? (job.externalApplyUrl || '') : '',
+        skipReason: job.reason || '', missingSkills: job.missingSkills || [], filterSnapshot: { role: s.settings.role || '', skills: s.settings.skills || [], cities: s.settings.cities || [], experienceYears: s.settings.experienceYears || 0, minMatch: s.settings.minMatch || 0, salaryMinLpa: s.settings.salaryMinLpa || 0, salaryMaxLpa: s.settings.salaryMaxLpa || 0 }
+      })
     });
-  } catch(e) { console.error('reportJob failed', e); }
+    if (!aRes.ok) throw new Error('Application record failed: ' + await aRes.text());
+    addLog(`${portal}: application recorded`, portal);
+  } catch(e) { console.error('reportJob failed', e); if (s) addLog(`${portal}: record failed — ${e.message}`, portal); }
 }
 
 async function reportSessionToBackend(portal) {
@@ -361,14 +407,15 @@ function addLog(text, portal) {
 // ════════════════════════════════════════
 //  SEARCH URLS
 // ════════════════════════════════════════
-function searchUrl(portal, role) {
-  const q    = encodeURIComponent(role);
-  const slug = role.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+function searchUrl(portal, role, skills = [], cities = []) {
+  const searchTerms = [role, ...skills.slice(0, 3), cities[0]].filter(Boolean).join(' ');
+  const q    = encodeURIComponent(searchTerms);
+  const slug = searchTerms.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   return {
     naukri:   `https://www.naukri.com/${slug}-jobs`,
     shine:    `https://www.shine.com/job-search/${slug}-jobs`,
     hirist:   `https://www.hirist.com/search/?q=${q}`,
-    linkedin: `https://www.linkedin.com/jobs/search/?keywords=${q}&f_AL=true`,
+    linkedin: `https://www.linkedin.com/jobs/search/?keywords=${q}`,
     indeed:   `https://www.indeed.com/jobs?q=${q}`
   }[portal] || `https://www.shine.com/job-search/${slug}-jobs`;
 }

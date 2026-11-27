@@ -58,7 +58,12 @@
     // LinkedIn Easy Apply button
     const easyApplyBtn = findEasyApplyButton();
     if (!easyApplyBtn) {
-      chrome.runtime.sendMessage({ type: 'LOG', text: `LinkedIn: no Easy Apply on "${title}" (external link?)` });
+      const externalApplyUrl = findExternalApplyUrl('linkedin.com');
+      if (externalApplyUrl) {
+        reportExternalApply('linkedin', { title, company: getCompany(), location: getLocation(), score }, externalApplyUrl);
+        return;
+      }
+      chrome.runtime.sendMessage({ type: 'LOG', text: `LinkedIn: no Easy Apply on "${title}"` });
       chrome.runtime.sendMessage({ type: 'PAGE_DONE' });
       return;
     }
@@ -71,6 +76,30 @@
     await walkEasyApply();
 
     chrome.runtime.sendMessage({ type: 'APPLIED', title, company: getCompany(), location: getLocation(), score, url: window.location.href });
+  }
+
+  function findExternalApplyUrl(portalDomain) {
+    const explicit = /apply\s+(?:on|via)\s+(?:the\s+)?(?:(?:company|employer)\s+)?site|company\s+website|external\s+application/i;
+    for (const el of document.querySelectorAll('a, button, [role="button"]')) {
+      const label = (el.innerText || el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      if (!/apply/i.test(label)) continue;
+      const href = el.href || el.getAttribute('data-href') || '';
+      try {
+        const target = new URL(href, window.location.href);
+        const host = target.hostname.toLowerCase();
+        if (/^https?:$/.test(target.protocol) && !(host === portalDomain || host.endsWith('.' + portalDomain))) return target.href;
+      } catch (_) {}
+      if (explicit.test(label)) return window.location.href;
+    }
+    return explicit.test(document.body.innerText || '') ? window.location.href : '';
+  }
+
+  function reportExternalApply(portal, job, externalApplyUrl) {
+    chrome.runtime.sendMessage({
+      type: 'NEEDS_EXTERNAL_APPLY', portal, title: job.title, company: job.company || '',
+      location: job.location || '', score: job.score || 0, url: window.location.href,
+      externalApplyUrl: externalApplyUrl || window.location.href
+    });
   }
 
   function findEasyApplyButton() {
