@@ -7,6 +7,14 @@ const router = express.Router();
 const SCREENSHOT_DIR = path.join(__dirname, '..', 'screenshots');
 if (!fs.existsSync(SCREENSHOT_DIR)) fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
+function countryFor(user) {
+  const profiles = user?.jobProfiles || [];
+  return (profiles.find(profile => profile.isActive) || profiles[0])?.targetCountry || 'India';
+}
+function backendPortalAllowed(portal, country) {
+  return country === 'India' || ['linkedin', 'indeed'].includes(portal);
+}
+
 function portalFile(portal, type) {
   const names = { status: `status-${portal}.json`, screenshot: `latest-${portal}.png`, pid: `pid-${portal}.txt` };
   return path.join(SCREENSHOT_DIR, names[type]);
@@ -15,11 +23,19 @@ function portalFile(portal, type) {
 function spawnWorker(portal, creds, user) {
   const { spawn } = require('child_process');
 
-  // pick the active job profile for role/skills
+  // pick the active job profile for role/skills/filters
   const profiles  = user?.jobProfiles || [];
   const active    = profiles.find(p => p.isActive) || profiles[0];
   const role      = active?.role || user?.role || 'Software Engineer';
-  const skills    = (active?.skills || user?.skills || []).join(',') || 'javascript,react,node,python,java';
+  const rawSkills = (active?.skills?.length ? active.skills : user?.skills) || [];
+  const skills    = rawSkills.join(',') || 'javascript,react,node,python,java';
+  const rawCities = active ? (active.cities || []) : (user?.cities || []);
+  const cities    = rawCities.join(',');
+  const experienceYears = Number(active?.experienceYears || 0);
+  const salaryMinLpa = Number(active?.salaryMinLpa || 0);
+  const salaryMaxLpa = Number(active?.salaryMaxLpa || 0);
+  const resumeStored = active?.resumeFile?.storedName || user?.resumeFile?.storedName || '';
+  const resumePath = resumeStored ? path.join(__dirname, '..', 'uploads', 'resumes', resumeStored) : '';
   const settings  = user?.settings || {};
   const minMatch  = settings.minMatch || 60;
   const dailyCap  = settings.dailyCap || 20;
@@ -40,6 +56,17 @@ function spawnWorker(portal, creds, user) {
       USER_ID:          String(user?._id || ''),
       ROLE:             role,
       SKILLS:           skills,
+      CITIES:           cities,
+      TARGET_COUNTRY:   active?.targetCountry || 'India',
+      AVOID_COMPANIES:  JSON.stringify(user?.avoidCompanies || []),
+      EXPERIENCE_YEARS: String(experienceYears),
+      SALARY_MIN_LPA:   String(salaryMinLpa),
+      SALARY_MAX_LPA:   String(salaryMaxLpa),
+      REQUIRE_VISA_SPONSORSHIP: active?.requireVisaSponsorship ? 'true' : 'false',
+      CANDIDATE_NAME:   user?.name || '',
+      CANDIDATE_EMAIL:  user?.email || '',
+      CANDIDATE_PHONE:  user?.phone || '',
+      RESUME_PATH:      resumePath,
       MIN_MATCH:        String(minMatch),
       DAILY_CAP:        String(dailyCap),
       APPLICATION_ANSWERS: JSON.stringify(applicationAnswers),
@@ -58,26 +85,12 @@ function spawnWorker(portal, creds, user) {
 
 // ── Run single portal ──
 router.post('/run/:portal', auth, async (req, res) => {
-  const portal = req.params.portal.toLowerCase();
-  const User = require('../models/User');
-  const u = await User.findById(req.user.id);
-  const creds = u?.portals?.[portal];
-  if (!creds?.email) return res.status(400).json({ error: 'Portal not configured — add credentials in Profile' });
-  const pid = spawnWorker(portal, creds, u);
-  res.json({ started: true, portal, pid });
+  return res.status(410).json({ error: 'The legacy server auto-apply worker is disabled. Start portals from the CareerPilot Chrome extension so duplicate checks and tracker reporting stay enabled.' });
 });
 
 // ── Run ALL enabled portals ──
 router.post('/run', auth, async (req, res) => {
-  const User = require('../models/User');
-  const u = await User.findById(req.user.id);
-  const enabled = Object.keys(u?.portals || {}).filter(p => u.portals[p]?.email);
-  const portals = enabled.length ? enabled : ['shine'];
-  const result = {};
-  for (const portal of portals) {
-    result[portal] = spawnWorker(portal, u.portals[portal] || {}, u);
-  }
-  res.json({ started: true, portals: Object.keys(result), pids: result });
+  return res.status(410).json({ error: 'The legacy server auto-apply worker is disabled. Start selected portals from the CareerPilot Chrome extension so duplicate checks and tracker reporting stay enabled.' });
 });
 
 // ── Stop single portal ──

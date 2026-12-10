@@ -1,42 +1,104 @@
 {
   "manifest_version": 3,
   "name": "CareerPilot Auto-Apply",
-  "version": "2.2.0",
-  "description": "CareerPilot — Apply smarter. Full dashboard with job matches, application tracker, résumé, profile, and auto-apply across Naukri, Shine, Hirist & LinkedIn.",
-  "permissions": ["storage", "activeTab", "scripting", "tabs", "alarms"],
+  "version": "2.3.2",
+  "description": "CareerPilot \u2014 Profile-based job discovery and tracked applications across Naukri, Shine, Hirist, LinkedIn, Indeed, Foundit and Workable.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "tabs",
+    "alarms"
+  ],
   "host_permissions": [
     "https://www.naukri.com/*",
     "https://www.shine.com/*",
     "https://www.hirist.com/*",
+    "https://www.foundit.in/*",
+    "https://www.founditgulf.com/*",
     "https://www.linkedin.com/*",
-    "https://www.indeed.com/*",
-    "http://localhost:4001/*"
+    "https://*.indeed.com/*",
+    "http://localhost:4001/*",
+    "http://127.0.0.1:11434/*",
+    "https://*/*",
+    "http://*/*",
+    "https://jobs.workable.com/*",
+    "https://apply.workable.com/*"
   ],
-  "background": { "service_worker": "background.js" },
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://www.naukri.com/*"],
-      "js": ["content-naukri.js"],
+      "matches": [
+        "https://www.naukri.com/*"
+      ],
+      "js": [
+        "content-match.js",
+        "content-naukri.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.shine.com/*"],
-      "js": ["content-shine.js"],
+      "matches": [
+        "https://www.shine.com/*"
+      ],
+      "js": [
+        "content-match.js",
+        "content-shine.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.hirist.com/*"],
-      "js": ["content-hirist.js"],
+      "matches": [
+        "https://www.hirist.com/*"
+      ],
+      "js": [
+        "content-match.js",
+        "content-hirist.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.linkedin.com/jobs/*"],
-      "js": ["content-linkedin.js"],
+      "matches": [
+        "https://www.foundit.in/*",
+        "https://www.founditgulf.com/*"
+      ],
+      "js": [
+        "content-match.js",
+        "content-foundit.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.indeed.com/*"],
-      "js": ["content-indeed.js"],
+      "matches": [
+        "https://www.linkedin.com/jobs/*"
+      ],
+      "js": [
+        "content-match.js",
+        "content-linkedin.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.indeed.com/*"
+      ],
+      "js": [
+        "content-match.js",
+        "content-indeed.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://jobs.workable.com/*"
+      ],
+      "js": [
+        "content-match.js",
+        "content-workable.js"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -44,14 +106,14 @@
     "default_popup": "popup.html",
     "default_title": "CareerPilot",
     "default_icon": {
-      "16":  "icons/icon16.png",
-      "48":  "icons/icon48.png",
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
   },
   "icons": {
-    "16":  "icons/icon16.png",
-    "48":  "icons/icon48.png",
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   }
 }

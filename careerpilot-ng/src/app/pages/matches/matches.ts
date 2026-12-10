@@ -38,7 +38,7 @@ export class MatchesComponent implements OnInit {
   nextPage() { if (this.page() < this.totalPages()) this.page.update(p => p + 1); }
 
   logoColor(co?: string): string {
-    const colors = ['#a67f48','#536f9a','#c66f62','#638e71','#7b6fd4','#d9a94c'];
+    const colors = ['#a67f48','#536f9a','#c66f62','#7564c7','#7b6fd4','#d9a94c'];
     let h = 0; for (const c of (co || '')) h = ((h << 5) - h + c.charCodeAt(0)) | 0;
     return colors[Math.abs(h) % colors.length];
   }

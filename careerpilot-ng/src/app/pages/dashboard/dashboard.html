@@ -6,22 +6,19 @@
     <p class="db-sub">Here's your job-search momentum for today.</p>
   </div>
   <div class="db-hero-right">
-    <a class="primary" routerLink="/matches">Find new matches <span>→</span></a>
-    <button class="outline" (click)="startAll()">Start Auto-Apply <span>→</span></button>
+    <a class="primary" routerLink="/applications">View applications <span>→</span></a>
   </div>
 </div>
 
 <!-- KPI strip -->
 <div class="db-kpi-strip">
-  <div class="db-kpi"><span class="db-kpi-icon" style="background:var(--purple)">●</span><div><strong>0</strong><span>Matches</span></div></div>
-  <div class="db-kpi-sep"></div>
   <div class="db-kpi"><span class="db-kpi-icon" style="background:var(--peach)">↗</span><div><strong>{{ applied }}</strong><span>Applied</span></div></div>
   <div class="db-kpi-sep"></div>
   <div class="db-kpi"><span class="db-kpi-icon" style="background:var(--mint)">◎</span><div><strong>{{ interviews }}</strong><span>Interviews</span></div></div>
   <div class="db-kpi-sep"></div>
   <div class="db-kpi"><span class="db-kpi-icon" style="background:#ffefc0">★</span><div><strong>{{ offers }}</strong><span>Offers</span></div></div>
   <div class="db-kpi-sep"></div>
-  <div class="db-kpi"><span class="db-kpi-icon" style="background:#ffe0dc">✉</span><div><strong>0</strong><span>HR emails</span></div></div>
+  <div class="db-kpi"><span class="db-kpi-icon" style="background:#ffe0dc">✉</span><div><strong>{{ sentEmails }}</strong><span>Emails sent</span></div></div>
 </div>
 
 <!-- Main grid -->
@@ -31,7 +28,7 @@
   <div class="db-card">
     <div class="db-card-header"><div><p class="overline" style="margin:0">PIPELINE</p><h3>Application funnel</h3></div></div>
     <div class="db-funnel">
-      <div class="db-funnel-row"><span class="db-funnel-label">Applied</span><div class="db-funnel-bar-wrap"><div class="db-funnel-bar" [style.width.%]="funnelPct(applied)" style="background:#638e71"></div></div><span class="db-funnel-val">{{ applied }}</span></div>
+      <div class="db-funnel-row"><span class="db-funnel-label">Applied</span><div class="db-funnel-bar-wrap"><div class="db-funnel-bar" [style.width.%]="funnelPct(applied)" style="background:#7564c7"></div></div><span class="db-funnel-val">{{ applied }}</span></div>
       <div class="db-funnel-row"><span class="db-funnel-label">Interview</span><div class="db-funnel-bar-wrap"><div class="db-funnel-bar" [style.width.%]="funnelPct(interviews)" style="background:#7b6fd4"></div></div><span class="db-funnel-val">{{ interviews }}</span></div>
       <div class="db-funnel-row"><span class="db-funnel-label">Offer</span><div class="db-funnel-bar-wrap"><div class="db-funnel-bar" [style.width.%]="funnelPct(offers)" style="background:#d9a94c"></div></div><span class="db-funnel-val">{{ offers }}</span></div>
       <div class="db-funnel-row"><span class="db-funnel-label">Rejected</span><div class="db-funnel-bar-wrap"><div class="db-funnel-bar" [style.width.%]="funnelPct(rejected)" style="background:#d96e61"></div></div><span class="db-funnel-val">{{ rejected }}</span></div>
@@ -57,10 +54,7 @@
   <div class="db-card">
     <div class="db-card-header">
       <div><p class="overline" style="margin:0">AUTO-APPLY</p><h3>Portals</h3></div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <span style="font-size:11px;color:var(--muted)">Cap <strong>{{ user()?.settings?.dailyCap || 0 }}</strong> · Min <strong>{{ user()?.settings?.minMatch || 0 }}</strong>%</span>
-        <button class="aa-stop-all-btn" (click)="stopAll()">◼ Stop all</button>
-      </div>
+      <span style="font-size:11px;color:var(--muted)">Manage runs from the CareerPilot extension</span>
     </div>
     @if (!enabledPortals.length) {
       <p class="aa-no-portal">No portals configured. <a routerLink="/profile">Set up portals →</a></p>
@@ -69,34 +63,52 @@
       <div class="aa-portal-row">
         <div class="aa-portal-header">
           <div>
-            <div class="aa-portal-name">
-              <span [class]="portalDotClass(portal)"></span>
-              {{ portal | titlecase }}
-            </div>
-            <div class="aa-portal-status">{{ portalStatus(portal) }}</div>
-          </div>
-          <div class="aa-portal-actions">
-            @if (isPortalRunning(portal)) {
-              <button class="aa-stop-btn" (click)="stopPortal(portal)">◼ Stop</button>
-            } @else {
-              <button class="aa-start-btn" (click)="startPortal(portal)">▶ Start</button>
-            }
+            <div class="aa-portal-name">{{ portal | titlecase }}</div>
+            <div class="aa-portal-status">Controlled from the extension</div>
           </div>
         </div>
-        @if (sessions()[portal]?.screenshotUrl) {
-          <img [src]="sessions()[portal]!.screenshotUrl" class="aa-thumb" alt="live view" style="margin-top:8px;border-radius:8px;width:100%" />
-        }
       </div>
     }
   </div>
 
 </div><!-- /db-grid -->
 
+<section class="db-report-grid" aria-label="Job search report">
+  <div class="db-card">
+    <div class="db-card-header"><div><p class="overline" style="margin:0">NEEDS YOUR ATTENTION</p><h3>Next actions</h3></div></div>
+    @if (!externalToFinish && !emailsToSave && !draftsToReview) {
+      <p class="db-empty">No unfinished applications or email drafts in the tracker.</p>
+    } @else {
+      @if (externalToFinish) { <div class="db-action-row"><span>Employer-site forms to finish</span><strong>{{ externalToFinish }}</strong></div> }
+      @if (emailsToSave) { <div class="db-action-row"><span>Emails prepared locally</span><strong>{{ emailsToSave }}</strong></div> }
+      @if (draftsToReview) { <div class="db-action-row"><span>Gmail drafts to review</span><strong>{{ draftsToReview }}</strong></div> }
+      <a routerLink="/applications" class="link-button db-report-link">Review in tracker →</a>
+    }
+    <p class="db-report-note">These are not counted as sent applications.</p>
+  </div>
+  <div class="db-card">
+    <div class="db-card-header">
+      <div><p class="overline" style="margin:0">LATEST</p><h3>Recent activity</h3></div>
+      <a routerLink="/applications" class="link-button">See all →</a>
+    </div>
+    @if (!recentActivity.length) { <p class="db-empty">No activity recorded yet.</p> }
+    @for (item of recentActivity; track item._id) {
+      <details class="db-activity-row">
+        <summary>
+          <span class="db-activity-main"><strong>{{ item.job?.title || 'Job' }}</strong><small>{{ item.job?.company || 'Company unknown' }} · {{ item.portal | titlecase }}</small></span>
+          <span class="db-activity-side"><b>{{ activityLabel(item) }}</b><small>{{ formatDate(item.updatedAt || item.appliedAt || item.skippedAt || item.createdAt) }}</small></span>
+        </summary>
+        <p>{{ activityDetails(item) }}</p>
+      </details>
+    }
+  </div>
+</section>
+
 <!-- Search and skip insights -->
 <section class="db-card" style="margin-top:24px">
-  <div class="db-card-header"><div><p class="overline" style="margin:0">SEARCH INSIGHTS</p><h3>What the auto-apply worker found</h3></div><span style="font-size:12px;color:var(--muted)">{{ analytics().total }} jobs recorded</span></div>
+  <div class="db-card-header"><div><p class="overline" style="margin:0">SEARCH INSIGHTS</p><h3>Recorded opportunities</h3></div><span style="font-size:12px;color:var(--muted)">{{ analytics().total }} jobs recorded</span></div>
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 18px">
-    <span class="insight-chip">Appeared <b>{{ analytics().total }}</b></span>
+    <span class="insight-chip">Recorded <b>{{ analytics().total }}</b></span>
     <span class="insight-chip">Applied <b>{{ applied }}</b></span>
     <span class="insight-chip">Skipped <b>{{ analytics().skipped }}</b></span>
   </div>
@@ -112,7 +124,7 @@
         </div>
       }
     </div>
-    <div style="font-size:11px;color:var(--muted);margin-top:8px"><span style="color:#638e71">■</span> Applied &nbsp; <span style="color:#d96e61">■</span> Skipped</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px"><span style="color:#7564c7">■</span> Applied &nbsp; <span style="color:#d96e61">■</span> Skipped</div>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
     <div><p class="overline" style="margin:0 0 8px">WHY JOBS WERE SKIPPED</p>

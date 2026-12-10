@@ -13,9 +13,15 @@
     <!-- Personal -->
     <div class="prof-card">
       <p class="overline" style="margin:0 0 16px">PERSONAL INFO</p>
-      <div class="prof-field">
-        <label>Full name</label>
-        <input type="text" [(ngModel)]="name" placeholder="e.g. Aswin S." />
+      <div class="prof-two-col">
+        <div class="prof-field">
+          <label>Full name</label>
+          <input type="text" [(ngModel)]="name" placeholder="e.g. Aswin S." />
+        </div>
+        <div class="prof-field">
+          <label>Phone (for portal forms)</label>
+          <input type="tel" [(ngModel)]="phone" placeholder="e.g. +91 9876543210" />
+        </div>
       </div>
     </div>
 
@@ -29,9 +35,17 @@
 
       @for (p of profiles; track p._id) {
         <div class="jp-card" [class.jp-active]="p.isActive">
-          <div class="jp-card-header">
-            <input class="jp-label-input" [(ngModel)]="p.label" placeholder="Profile name" />
-            @if (p.isActive) { <span class="jp-active-badge">Active</span> }
+          <details class="jp-disclosure">
+            <summary class="jp-summary">
+              <span class="jp-summary-copy">
+                <strong>{{ p.label || 'New profile' }}</strong>
+                <small>{{ p.role || 'Add target role' }} · {{ p.skills.length }} skills · {{ p.cities.length }} cities</small>
+              </span>
+              @if (p.isActive) { <span class="jp-active-badge">Active</span> }
+              <span class="jp-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="jp-card-header">
+              <input class="jp-label-input" [(ngModel)]="p.label" placeholder="Profile name" />
             <div class="jp-card-actions">
               @if (!p.isActive) { <button class="jp-btn jp-btn-activate" (click)="setActive(p._id!)">Set active</button> }
               <button class="jp-btn jp-btn-delete" (click)="deleteProfile(p._id!)">✕</button>
@@ -46,6 +60,13 @@
           </div>
           <div class="jp-fields">
             <div class="jp-field">
+              <label>Search country</label>
+              <select [(ngModel)]="p.targetCountry" (ngModelChange)="p.cities = []">
+                @for (country of TARGET_COUNTRIES; track country) { <option [value]="country">{{ country }}</option> }
+              </select>
+              <small class="prof-field-hint">One country per profile. Changing it clears preferred cities; add cities in that country below.</small>
+            </div>
+            <div class="jp-field">
               <label>Target role</label>
               <input type="text" [(ngModel)]="p.role" placeholder="e.g. Backend Engineer" />
             </div>
@@ -54,12 +75,29 @@
               <input type="number" min="0" max="60" step="1" [(ngModel)]="p.experienceYears" placeholder="e.g. 5" />
             </div>
             <div class="jp-field">
+              <label>Apply only to jobs posted</label>
+              <select [(ngModel)]="p.postedWithinDays">
+                <option [ngValue]="0">Any time</option>
+                <option [ngValue]="-1">Today</option>
+                <option [ngValue]="3">Within the last 3 days</option>
+                <option [ngValue]="7">Within the last 7 days</option>
+                <option [ngValue]="14">Within the last 14 days</option>
+                <option [ngValue]="30">Within the last 30 days</option>
+              </select>
+              <small class="prof-field-hint">Older jobs and jobs with no verifiable posting date are skipped when a limit is selected.</small>
+            </div>
+            <div class="jp-field">
               <label>Minimum salary (LPA)</label>
               <input type="number" min="0" step="0.1" [(ngModel)]="p.salaryMinLpa" placeholder="e.g. 10" />
             </div>
             <div class="jp-field">
               <label>Maximum salary (LPA, optional)</label>
               <input type="number" min="0" step="0.1" [(ngModel)]="p.salaryMaxLpa" placeholder="Any maximum" />
+              @if (p.targetCountry && p.targetCountry !== 'India') { <small class="prof-field-hint">LPA is INR-only; Gulf salaries are not converted or compared against this value.</small> }
+            </div>
+            <div class="jp-field">
+              <label class="toggle-label"><input type="checkbox" [(ngModel)]="p.requireVisaSponsorship" /> Require explicit visa sponsorship for overseas jobs</label>
+              <small class="prof-field-hint">If enabled, overseas listings without clear sponsorship support are skipped.</small>
             </div>
             <div class="jp-field">
               <label>Skills</label>
@@ -72,7 +110,7 @@
               <datalist id="skills-dl">@for (s of SKILLS; track s) { <option [value]="s"></option> }</datalist>
             </div>
             <div class="jp-field">
-              <label>Cities</label>
+              <label>Preferred cities in {{ p.targetCountry || 'India' }}</label>
               <div class="chip-input">
                 @for (c of p.cities; track c) { <span class="chip">{{ c }}<button (click)="removeCityChip(p,c)">×</button></span> }
               </div>
@@ -82,6 +120,7 @@
               <datalist id="cities-dl">@for (c of CITIES; track c) { <option [value]="c"></option> }</datalist>
             </div>
           </div>
+          </details>
         </div>
       }
     </div>
@@ -94,9 +133,27 @@
         <span class="toggle-track"><span class="toggle-thumb"></span></span>
         Enable auto-apply
       </label>
+      <small class="prof-field-hint">Click Save profile to sync this setting with the browser extension.</small>
       <div class="prof-two-col" style="margin-top:16px">
-        <div class="prof-field"><label>Daily cap</label><input type="number" [(ngModel)]="dailyCap" /></div>
+        <div class="prof-field"><label>Daily cap (all portals)</label><input type="number" min="1" max="100" [(ngModel)]="dailyCap" /></div>
         <div class="prof-field"><label>Min match %</label><input type="number" [(ngModel)]="minMatch" /></div>
+      </div>
+      <label class="toggle-label" style="margin-top:16px">
+        <input type="checkbox" [(ngModel)]="linkedinConnectionAssist" />
+        Prepare LinkedIn recruiter connection notes (never send automatically)
+      </label>
+      <div class="prof-field" style="margin-top:16px">
+        <label>Companies to avoid</label>
+        <div class="chip-input">
+          @for (c of avoidCompanies; track c) {
+            <span class="chip">{{ c }}<button type="button" (click)="removeAvoidCompany(c)">×</button></span>
+          }
+        </div>
+        <input type="text" class="chip-text-input" placeholder="Type company name + Enter" #avoidIn
+          (keydown)="onAvoidCompanyKey($event, avoidIn)"
+          (change)="addAvoidCompany(avoidIn.value); avoidIn.value=''"
+          (blur)="addAvoidCompany(avoidIn.value); avoidIn.value=''" />
+        <small class="prof-field-hint">Auto-apply will skip jobs from these companies across all job portals.</small>
       </div>
     </div>
 
@@ -110,7 +167,7 @@
         <div class="prof-field" style="margin-top:14px">
           <label>{{ question.question }}</label>
           @if (question.jobTitle) { <small style="display:block;color:var(--muted);margin:-5px 0 7px">{{ question.portal | titlecase }} · {{ question.jobTitle }}</small> }
-          @if (question.options?.length) {
+          @if (question.options.length) {
             <select [(ngModel)]="question.answer">
               <option value="">Choose an answer…</option>
               @for (option of question.options; track option) { <option [value]="option">{{ option }}</option> }
@@ -127,19 +184,91 @@
 
   <!-- Col 2 — Portal credentials -->
   <div class="prof-col">
+    <div class="prof-card">
+      <p class="overline" style="margin:0 0 8px">OPENAI KEY FOR FORM HELP</p>
+      <p class="prof-card-sub">This key is used by the application-form suggestion feature and is encrypted on the CareerPilot server. Career Coach uses a separate provider key kept only in your browser tab session.</p>
+      <p class="prof-card-sub"><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Create an OpenAI API key ↗</a></p>
+      @if (openai()?.connected) {
+        <p>Key saved for your account. Paste a new key below to replace it.</p>
+      } @else {
+        <p class="prof-card-sub">No key saved yet. Regular autofill still works; AI form suggestions need this key.</p>
+      }
+      <div class="prof-field">
+        <label for="openai-api-key">YOUR OPENAI API KEY</label>
+        <input id="openai-api-key" type="password" autocomplete="off" [(ngModel)]="openaiKey" placeholder="sk-…" />
+      </div>
+      <button type="button" class="jp-add-btn" [disabled]="savingOpenai() || !openaiKey.trim() || openai()?.configured === false" (click)="saveOpenAiKey()">{{ savingOpenai() ? 'Saving…' : 'Save my key' }}</button>
+      @if (openai()?.connected) {
+        <button type="button" class="jp-add-btn" style="margin-left:8px" [disabled]="testingOpenai()" (click)="testOpenAiKey()">{{ testingOpenai() ? 'Testing…' : 'Test key' }}</button>
+        <button type="button" class="jp-add-btn" style="margin-left:8px" (click)="removeOpenAiKey()">Remove key</button>
+      }
+      @if (openai()?.configured === false) {
+        <p class="prof-card-sub">AI form-help key storage is not configured on the server.</p>
+      }
+    </div>
+    <div class="prof-card">
+      <p class="overline" style="margin:0 0 8px">GMAIL DRAFTS</p>
+      <p class="prof-card-sub">Email applications are saved to your Gmail Drafts folder only. CareerPilot never sends them automatically.</p>
+      @if (gmail()?.connected) {
+        <p>Connected: {{ gmail()?.email }}</p>
+        <button type="button" class="jp-add-btn" (click)="disconnectGmail()">Disconnect Gmail</button>
+      } @else {
+        <button type="button" class="jp-add-btn" [disabled]="connectingGmail() || gmail()?.configured === false" (click)="connectGmail()">{{ connectingGmail() ? 'Connecting…' : 'Connect Gmail for drafts' }}</button>
+        @if (gmail()?.configured === false) { <p class="prof-card-sub">Gmail setup is missing on the server. Add the Google OAuth settings first.</p> }
+      }
+    </div>
+    <div class="prof-card">
+      <details class="portal-disclosure">
+        <summary class="portal-summary"><strong>Portal profile sync status</strong><span class="jp-chevron" aria-hidden="true">⌄</span></summary>
+      <p class="prof-card-sub">CareerPilot cannot yet edit or verify job-site profiles automatically. Save your CareerPilot profile first. After updating a site yourself, confirm it below; later saved changes will show Needs update again.</p>
+      <div class="prof-field">
+        <label for="sync-profile">Profile to compare</label>
+        <select id="sync-profile" [(ngModel)]="syncProfileId" (ngModelChange)="loadSync()">
+          @for (profile of profiles; track profile._id) {
+            <option [value]="profile._id">{{ profile.label || profile.role || 'New profile' }}</option>
+          }
+        </select>
+      </div>
+      <button type="button" class="jp-add-btn" [disabled]="loadingSync()" (click)="loadSync()">{{ loadingSync() ? 'Checking…' : 'Refresh status' }}</button>
+      @for (item of syncRows(); track item.portal) {
+        <div class="portal-row" style="padding:10px 0">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
+            <strong>{{ item.portal | titlecase }}</strong>
+            <span>{{ item.state === 'confirmed_by_user' ? 'Manually confirmed' : item.state === 'needs_sync' ? 'Needs update' : 'Not synced' }}</span>
+          </div>
+          <small class="prof-field-hint">{{ item.reason }}</small>
+          @if (item.applicationSupport === 'discovery_only') {
+            <small class="prof-field-hint" style="display:block">Job discovery only; no auto-apply adapter.</small>
+          }
+          <button type="button" class="jp-add-btn" style="margin-top:8px" (click)="confirmManualSync(item.portal)">I updated this portal</button>
+        </div>
+      }
+      </details>
+    </div>
     <div class="prof-card prof-card--full">
       <p class="overline" style="margin:0 0 4px">JOB PORTAL CREDENTIALS</p>
-      <p class="prof-card-sub">Used by the auto-apply worker. Stored encrypted on your server.</p>
+      <p class="prof-card-sub">Portal settings for the extension; Workable uses public listings and does not need credentials.</p>
       @for (p of PORTALS; track p) {
         <div class="portal-row">
+          <details class="portal-disclosure">
+            <summary class="portal-summary">
+              <strong>{{ p | titlecase }}</strong>
+              <small>{{ portals[p].checked ? 'Enabled' : 'Not enabled' }}</small>
+              <span class="jp-chevron" aria-hidden="true">⌄</span>
+            </summary>
           <div class="portal-row-header">
-            <input type="checkbox" [(ngModel)]="portals[p].checked" />
-            <span>{{ p | titlecase }}</span>
+            <input type="checkbox" [(ngModel)]="portals[p].checked" [attr.aria-label]="'Enable ' + p" />
+            <span>{{ p === 'workable' ? 'Enable Workable job search' : 'Enable auto-apply' }}</span>
           </div>
-          <div class="portal-row-fields">
-            <input type="email" [(ngModel)]="portals[p].email" placeholder="Email" />
-            <input type="password" [(ngModel)]="portals[p].password" placeholder="Password" />
-          </div>
+          @if (p === 'workable') {
+            <p class="prof-field-hint">Public job board; no credentials needed. The extension checks matches and hands applications to company pages for review.</p>
+          } @else {
+            <div class="portal-row-fields">
+              <input type="email" [(ngModel)]="portals[p].email" placeholder="Email" />
+              <input type="password" [(ngModel)]="portals[p].password" placeholder="Password" />
+            </div>
+          }
+          </details>
         </div>
       }
     </div>

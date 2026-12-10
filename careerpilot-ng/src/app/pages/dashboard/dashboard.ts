@@ -3,7 +3,6 @@ import { RouterLink } from '@angular/router';
 import { TitleCasePipe, UpperCasePipe, DecimalPipe } from '@angular/common';
 import { UserService } from '../../core/services/user';
 import { ApplicationService } from '../../core/services/application';
-import { AutomationService } from '../../core/services/automation';
 import { ToastService } from '../../core/services/toast';
 import { Application, User, SkipAnalytics } from '../../core/models';
 
@@ -16,11 +15,9 @@ import { Application, User, SkipAnalytics } from '../../core/models';
 export class DashboardComponent implements OnInit {
   userSvc  = inject(UserService);
   appSvc   = inject(ApplicationService);
-  autoSvc  = inject(AutomationService);
   toast    = inject(ToastService);
 
   user     = this.userSvc.user;
-  sessions = this.autoSvc.sessions;
 
   apps     = signal<Application[]>([]);
   loading  = signal(true);
@@ -45,6 +42,42 @@ export class DashboardComponent implements OnInit {
   get interviews() { return this.apps().filter(a => a.status === 'interview').length; }
   get offers()     { return this.apps().filter(a => a.status === 'offer').length; }
   get rejected()   { return this.apps().filter(a => a.status === 'rejected').length; }
+  get sentEmails() { return this.apps().filter(a => a.emailSent).length; }
+  get externalToFinish() { return this.apps().filter(a => a.status === 'needs_external_apply').length; }
+  get emailsToSave() { return this.apps().filter(a => a.status === 'email_draft' && !a.gmailDraftId).length; }
+  get draftsToReview() { return this.apps().filter(a => a.status === 'email_draft' && !!a.gmailDraftId).length; }
+
+  get recentActivity() {
+    return [...this.apps()]
+      .sort((a, b) => this.activityTime(b) - this.activityTime(a))
+      .slice(0, 6);
+  }
+
+  private activityTime(app: Application): number {
+    return new Date(app.updatedAt || app.appliedAt || app.skippedAt || app.createdAt || 0).getTime() || 0;
+  }
+
+  activityLabel(app: Application): string {
+    return ({
+      applied: 'Recorded as applied', interview: 'Interview', offer: 'Offer',
+      rejected: 'Rejected', skipped: 'Skipped', saved: 'Saved',
+      needs_external_apply: 'Needs external apply', email_draft: app.gmailDraftId ? 'Gmail draft saved' : 'Email prepared'
+    } as Record<string, string>)[app.status] || app.status;
+  }
+
+  activityDetails(app: Application): string {
+    const parts: string[] = [];
+    if (app.status === 'needs_external_apply') parts.push('Employer-site form still needs completion; this is not a confirmed application.');
+    if (app.status === 'email_draft') parts.push(app.gmailDraftId ? 'Saved in Gmail Drafts; not sent.' : 'Prepared locally; not saved in Gmail or sent.');
+    if (app.skipReason) parts.push(app.skipReason);
+    if (Number.isFinite(app.matchScore)) parts.push(`Recorded match: ${app.matchScore}%.`);
+    const profile = this.user()?.jobProfiles?.find(item => item._id === app.profileId) || this.activeProfile;
+    const profileSkills = new Set((profile?.skills || []).map(skill => this.skillKey(skill)));
+    const overlaps = (app.job?.skills || []).filter(skill => profileSkills.has(this.skillKey(skill))).slice(0, 5);
+    if (overlaps.length) parts.push(`Stored skill overlap: ${overlaps.join(', ')}.`);
+    if (app.missingSkills?.length) parts.push(`Missing skills: ${app.missingSkills.slice(0, 5).join(', ')}.`);
+    return parts.join(' ') || 'No match explanation was recorded.';
+  }
 
   get activeProfile() { return this.user()?.jobProfiles?.find(p => p.isActive) || this.user()?.jobProfiles?.[0]; }
 
@@ -62,6 +95,7 @@ export class DashboardComponent implements OnInit {
     const p = this.user()?.portals || {};
     return Object.keys(p).filter(k => (p as any)[k]?.email);
   }
+
 
   get greeting(): string {
     const h = new Date().getHours();
@@ -97,17 +131,6 @@ export class DashboardComponent implements OnInit {
     this.appSvc.getAnalytics().subscribe({ next: a => this.analytics.set(a), error: () => {} });
   }
 
-  startPortal(portal: string) {
-    this.autoSvc.start(portal).subscribe({
-      next: () => { this.toast.show(`${portal} auto-apply started`); this.autoSvc.beginPolling(portal); },
-      error: e  => this.toast.show(e.error?.error || `${portal} failed to start`)
-    });
-  }
-
-  stopPortal(portal: string) {
-    this.autoSvc.stop(portal).subscribe({ next: () => this.toast.show(`${portal} stopped`), error: () => {} });
-  }
-
   addMissingSkill(skill: string) {
     const profile = this.activeProfile;
     if (!profile?._id || profile.skills.includes(skill)) return;
@@ -117,44 +140,13 @@ export class DashboardComponent implements OnInit {
     });
   }
 
-  stopAll() {
-    this.autoSvc.stopAll().subscribe({ next: r => this.toast.show(`Stopped ${r.count} portals`), error: () => {} });
-  }
-
-  startAll() {
-    this.autoSvc.startAll().subscribe({
-      next: r => { this.toast.show('Auto-apply started'); (r.portals || []).forEach(p => this.autoSvc.beginPolling(p)); },
-      error: e => this.toast.show(e.error?.error || 'Failed to start')
-    });
-  }
-
-  portalDotClass(portal: string): string {
-    const s = this.sessions()[portal];
-    if (!s) return 'aa-portal-dot';
-    if (s.running) return 'aa-portal-dot running';
-    const step = s.status?.step || '';
-    if (step === 'Done') return 'aa-portal-dot done';
-    if (step?.startsWith('Error')) return 'aa-portal-dot error';
-    return 'aa-portal-dot';
-  }
-
-  portalStatus(portal: string): string {
-    const s = this.sessions()[portal];
-    if (!s || !s.status?.step || s.status.step === 'idle') return 'Idle';
-    return s.status.step;
-  }
-
-  isPortalRunning(portal: string): boolean {
-    return !!this.sessions()[portal]?.running;
-  }
-
   formatDate(d?: string): string {
     if (!d || Number.isNaN(new Date(d).getTime())) return 'Date unavailable';
     return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   logoColor(co?: string): string {
-    const colors = ['#a67f48','#536f9a','#c66f62','#638e71','#7b6fd4','#d9a94c'];
+    const colors = ['#a67f48','#536f9a','#c66f62','#7564c7','#7b6fd4','#d9a94c'];
     let h = 0; for (const c of (co || '')) h = ((h << 5) - h + c.charCodeAt(0)) | 0;
     return colors[Math.abs(h) % colors.length];
   }

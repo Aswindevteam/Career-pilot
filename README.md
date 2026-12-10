@@ -69,6 +69,22 @@ MONGO_URI=mongodb://admin:changeme@localhost:27017/jobagent?authSource=admin
 JWT_SECRET=your-secret-key-here
 ```
 
+### Gmail Drafts (never automatic sending)
+
+To save prepared email applications in Gmail Drafts, create a Google Cloud OAuth
+**Web application** client, enable the Gmail API, and add your Gmail address as
+a test user if the consent screen is in testing. Set its authorized redirect URI
+to `http://localhost:4001/api/gmail/callback`.
+
+Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`,
+`WEB_APP_URL=http://localhost:4201`, and `GMAIL_TOKEN_KEY` in
+`backend/.env`. Generate the last value with `openssl rand -hex 32`.
+Restart the backend, then use **Profile → Connect Gmail for drafts** once.
+New email applications will create drafts; older prepared emails have
+**Review email → Save to Gmail Drafts** in the tracker. Neither action sends.
+The Google consent screen requests Gmail compose access because the Gmail API
+has no narrower draft-creation scope.
+
 ### 4. Install backend dependencies
 
 ```bash
@@ -139,6 +155,13 @@ Click the puzzle icon (🧩) in the Chrome toolbar → click the pin icon next t
 3. Go to **Profile → Portal Credentials** — add your Naukri / Shine / LinkedIn email and password
 4. Go to **Dashboard** → click **▶ Start** next to any portal
 5. The portal opens as a new tab in your browser — the extension logs in and applies automatically
+6. In **Profile → Job Profiles**, choose **Apply only to jobs posted** (Today, or the last 3, 7, 14, or 30 days). Older postings and postings with no verifiable date are skipped and their reason appears in the tracker. **Any time** keeps the current unrestricted behavior.
+
+### Local Ollama form assistance
+
+Keep the local Docker Ollama container running with the `qwen3:0.6b` model installed. The extension uses it to map unanswered fields on Naukri, Shine, Hirist, Foundit, Indeed, LinkedIn, Workable, and company sites to the active profile or an exact saved Question Bank answer. It sends only the job title, role, skills, cities, experience, saved answers, and eligible field labels/options to `127.0.0.1`; it does not send contact details, credentials, résumé text, or job descriptions. Unknown or sensitive questions are left for review, and incomplete required Naukri fields are saved to the Question Bank without submitting.
+
+After updating the extension files, open `chrome://extensions` and click **Reload** on CareerPilot Auto-Apply. If Ollama is stopped, the extension leaves model-assisted fields unanswered and records the item for review in the tracker/log.
 
 > Click **⤢** (top-right of the popup) to open the full web dashboard.
 

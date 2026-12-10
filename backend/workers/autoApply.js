@@ -8,16 +8,29 @@ const path = require('path');
 const mongoose = require('mongoose');
 
 // ── Config from env ──
-const PORTALS       = (process.env.PORTALS || 'shine').split(',').map(s => s.trim()).filter(Boolean);
-const EMAIL         = process.env.PORTAL_EMAIL || '';
-const PASS          = process.env.PORTAL_PASS  || '';
-const USER_ID       = process.env.USER_ID || '';
-const ROLE          = process.env.ROLE         || 'Software Engineer';
-const SKILLS        = (process.env.SKILLS      || 'javascript,react,node,python,java').split(',').map(s => s.trim().toLowerCase());
-const MIN_MATCH     = parseInt(process.env.MIN_MATCH  || '60');
-const DAILY_CAP     = parseInt(process.env.DAILY_CAP  || '20');
+const PORTALS          = (process.env.PORTALS || 'shine').split(',').map(s => s.trim()).filter(Boolean);
+const EMAIL            = process.env.PORTAL_EMAIL || '';
+const PASS             = process.env.PORTAL_PASS  || '';
+const USER_ID          = process.env.USER_ID || '';
+const ROLE             = process.env.ROLE         || 'Software Engineer';
+const SKILLS           = (process.env.SKILLS      || 'javascript,react,node,python,java').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const CITIES           = (process.env.CITIES      || '').split(',').map(s => s.trim()).filter(Boolean);
+const TARGET_COUNTRY   = process.env.TARGET_COUNTRY || 'India';
+const MATCH_CITIES     = CITIES.length ? CITIES : [TARGET_COUNTRY];
+const EXPERIENCE_YEARS = Number(process.env.EXPERIENCE_YEARS || 0);
+const SALARY_MIN_LPA   = Number(process.env.SALARY_MIN_LPA || 0);
+const SALARY_MAX_LPA   = Number(process.env.SALARY_MAX_LPA || 0);
+const REQUIRE_VISA_SPONSORSHIP = process.env.REQUIRE_VISA_SPONSORSHIP === 'true';
+const CANDIDATE_NAME   = process.env.CANDIDATE_NAME || '';
+const CANDIDATE_EMAIL  = process.env.CANDIDATE_EMAIL || '';
+const CANDIDATE_PHONE  = process.env.CANDIDATE_PHONE || '';
+const RESUME_PATH      = process.env.RESUME_PATH || '';
+const MIN_MATCH        = parseInt(process.env.MIN_MATCH  || '60');
+const DAILY_CAP        = parseInt(process.env.DAILY_CAP  || '20');
 let APPLICATION_ANSWERS = [];
 try { APPLICATION_ANSWERS = JSON.parse(process.env.APPLICATION_ANSWERS || '[]'); } catch (_) {}
+let AVOID_COMPANIES = [];
+try { AVOID_COMPANIES = JSON.parse(process.env.AVOID_COMPANIES || '[]'); } catch (_) {}
 
 const SCREENSHOT_DIR  = process.env.SCREENSHOT_DIR  || path.join(__dirname, '..', 'screenshots');
 const USER_DATA_DIR   = process.env.USER_DATA_DIR   || path.join(__dirname, '..', 'browser-profile');
@@ -169,10 +182,329 @@ async function snap(page) {
   try { await page.screenshot({ path: SCREENSHOT_FILE, timeout: 6000 }); } catch(e) {}
 }
 
-function matchScore(title) {
-  const t = (title || '').toLowerCase();
-  const hits = SKILLS.filter(s => t.includes(s)).length;
+function matchScore(text, title = '') {
+  const hay = `${title} ${text || ''}`.toLowerCase();
+  const hits = SKILLS.filter(s => hay.includes(s)).length;
   return SKILLS.length ? Math.round((hits / SKILLS.length) * 100) : 50;
+}
+
+const CITY_ALIASES = {
+  uae: ['uae', 'united arab emirates', 'dubai', 'abu dhabi', 'sharjah', 'ajman', 'ras al khaimah', 'fujairah'],
+  'united arab emirates': ['uae', 'united arab emirates', 'dubai', 'abu dhabi', 'sharjah', 'ajman', 'ras al khaimah', 'fujairah'],
+  india: ['india', 'chennai', 'bangalore', 'bengaluru', 'mumbai', 'hyderabad', 'pune', 'delhi', 'kolkata', 'noida', 'gurgaon', 'gurugram', 'kochi', 'coimbatore', 'ahmedabad', 'jaipur', 'chandigarh'],
+  kuwait: ['kuwait', 'kuwait city'],
+  oman: ['oman', 'muscat', 'salalah'],
+  bahrain: ['bahrain', 'manama'],
+  uk: ['uk', 'united kingdom', 'london', 'manchester', 'birmingham'],
+  'united kingdom': ['uk', 'united kingdom', 'london', 'manchester', 'birmingham'],
+  germany: ['germany', 'berlin', 'munich', 'hamburg', 'frankfurt'],
+  canada: ['canada', 'toronto', 'vancouver', 'montreal'],
+  australia: ['australia', 'sydney', 'melbourne', 'brisbane'],
+  netherlands: ['netherlands', 'amsterdam', 'rotterdam'],
+  qatar: ['qatar', 'doha'],
+  'saudi arabia': ['saudi arabia', 'riyadh', 'jeddah', 'dammam'],
+  bangalore: ['bangalore', 'bengaluru'],
+  bengaluru: ['bangalore', 'bengaluru'],
+  gurgaon: ['gurgaon', 'gurugram'],
+  gurugram: ['gurgaon', 'gurugram'],
+  delhi: ['delhi', 'new delhi', 'delhi ncr', 'ncr'],
+  mumbai: ['mumbai', 'navi mumbai', 'thane', 'bombay'],
+  hyderabad: ['hyderabad', 'secunderabad'],
+  kochi: ['kochi', 'cochin'],
+  thiruvananthapuram: ['thiruvananthapuram', 'trivandrum'],
+  kolkata: ['kolkata', 'calcutta'],
+  chennai: ['chennai', 'madras'],
+  noida: ['noida', 'greater noida']
+};
+
+function buildSearchUrl(portal) {
+  const slug = value => String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const physicalCities = CITIES.filter(c => !/^remote$/i.test(c));
+  const wantsRemote = CITIES.some(c => /^remote$/i.test(c));
+  const primaryCity = physicalCities[0] || (wantsRemote ? 'Remote' : TARGET_COUNTRY);
+  const terms = [ROLE, ...SKILLS.slice(0, 2)].filter(Boolean).join(' ');
+
+  if (portal === 'naukri') {
+    const pathPart = `${slug(ROLE)}-jobs${physicalCities.length === 1 ? '-in-' + slug(physicalCities[0]) : ''}`;
+    const p = new URLSearchParams();
+    p.set('k', [ROLE, ...SKILLS.slice(0, 3)].filter(Boolean).join(', '));
+    if (physicalCities.length) p.set('l', physicalCities.join(', '));
+    if (EXPERIENCE_YEARS > 0) p.set('experience', String(Math.floor(EXPERIENCE_YEARS)));
+    if (wantsRemote && !physicalCities.length) p.set('wfhType', '2');
+    return `https://www.naukri.com/${pathPart}?${p.toString()}`;
+  }
+  if (portal === 'shine') {
+    const pathPart = `${slug(terms)}-jobs${physicalCities.length === 1 ? '-in-' + slug(physicalCities[0]) : ''}`;
+    const p = new URLSearchParams();
+    p.set('q', terms);
+    if (CITIES.length) p.set('loc', CITIES.join(', '));
+    if (EXPERIENCE_YEARS > 0) p.set('minexp', String(Math.floor(EXPERIENCE_YEARS)));
+    if (SALARY_MIN_LPA > 0) p.set('minsal', String(SALARY_MIN_LPA));
+    return `https://www.shine.com/job-search/${pathPart}?${p.toString()}`;
+  }
+  if (portal === 'hirist') {
+    const p = new URLSearchParams();
+    p.set('q', [terms, physicalCities[0]].filter(Boolean).join(' '));
+    if (CITIES.length) p.set('loc', CITIES.join(', '));
+    if (EXPERIENCE_YEARS > 0) {
+      p.set('minexp', String(Math.max(0, Math.floor(EXPERIENCE_YEARS) - 1)));
+      p.set('maxexp', String(Math.ceil(EXPERIENCE_YEARS) + 1));
+    }
+    return `https://www.hirist.com/search/?${p.toString()}`;
+  }
+  if (portal === 'linkedin') {
+    const p = new URLSearchParams();
+    p.set('keywords', terms);
+    if (physicalCities.length) p.set('location', physicalCities[0]);
+    else if (wantsRemote) p.set('location', 'India');
+    if (wantsRemote && !physicalCities.length) p.set('f_WT', '2');
+    if (EXPERIENCE_YEARS > 0) p.set('f_E', EXPERIENCE_YEARS <= 1 ? '2' : EXPERIENCE_YEARS <= 3 ? '2,3' : '3,4');
+    return `https://www.linkedin.com/jobs/search/?${p.toString()}`;
+  }
+  const useIndia = TARGET_COUNTRY === 'India';
+  const p = new URLSearchParams();
+  p.set('q', terms);
+  if (primaryCity) p.set('l', primaryCity);
+  const subdomain = useIndia ? 'in' : ({ UAE: 'ae', 'Saudi Arabia': 'sa', Oman: 'om' }[TARGET_COUNTRY] || 'www');
+  return `https://${subdomain}.indeed.com/jobs?${p.toString()}`;
+}
+
+const COMPANY_SUFFIX_RE = /\b(?:it\s+systems|systems|technologies|technology|tech|solutions|services|consulting|consultancy|software|infotech|private|pvt|limited|ltd|llp|inc|llc|corp|corporation|india|global|labs|digital|group|enterprises|studio|studios|network|networks)\b/g;
+
+function normEntity(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function findAvoidedCompany(candidates, avoidCompanies = AVOID_COMPANIES, extraText = '') {
+  const list = (Array.isArray(avoidCompanies) ? avoidCompanies : [])
+    .map(entry => String(entry || '').trim())
+    .filter(Boolean);
+  if (!list.length) return '';
+  const primary = (Array.isArray(candidates) ? candidates : [candidates])
+    .map(v => String(v || '').trim())
+    .filter(Boolean);
+  const domains = [...new Set((String(extraText || '').match(/[a-zA-Z0-9._%+\-]+@([a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/g) || [])
+    .map(m => (m.split('@')[1] || '').toLowerCase())
+    .filter(d => d && !/(?:gmail|yahoo|outlook|hotmail|naukri|indeed|shine|hirist|linkedin)\./i.test(d)))];
+  const values = primary.length ? [...primary, ...domains] : [...domains, String(extraText || '').slice(0, 260)].filter(Boolean);
+  for (const rawAvoid of list) {
+    const base = normEntity(rawAvoid);
+    const stripped = base.replace(COMPANY_SUFFIX_RE, ' ').replace(/\s+/g, ' ').trim();
+    const variants = stripped && stripped !== base && stripped.replace(/\s+/g, '').length >= 4 ? [base, stripped] : [base];
+    for (const avoid of variants) {
+      const compactAvoid = avoid.replace(/\s+/g, '');
+      if (compactAvoid.length < 2) continue;
+      const escaped = avoid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const boundary = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`);
+      for (const value of values) {
+        const comp = normEntity(value);
+        if (!comp) continue;
+        if (boundary.test(comp)) return rawAvoid;
+        if (compactAvoid.length >= 4 && comp.replace(/\s+/g, '').includes(compactAvoid)) return rawAvoid;
+      }
+    }
+  }
+  return '';
+}
+
+function jobFitsProfile({ title = '', company = '', location = '', text = '' }) {
+  const avoided = findAvoidedCompany(company, AVOID_COMPANIES, text);
+  if (avoided) {
+    log(`Skipping avoided company "${avoided}"`);
+    return false;
+  }
+  const titleLower = String(title || '').toLowerCase();
+  if (SKILLS.length) {
+    const titlePrimary = ['javascript', 'typescript', 'angular', 'react', 'vue', 'next.js', 'nextjs', 'python', 'django', 'flask', 'java', 'spring boot', 'php', 'laravel', 'ruby', 'c#', '.net', 'dotnet', 'golang', 'rust', 'kotlin', 'swift', 'flutter'];
+    const missingFromTitle = titlePrimary.filter(term => {
+      const re = new RegExp(`(?:^|[^a-z0-9+#])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9+#])`, 'i');
+      if (!re.test(titleLower)) return false;
+      const base = term.replace('.js', '').replace('nextjs', 'next').replace('dotnet', '.net').replace('golang', 'go');
+      return !SKILLS.some(s => s === term || s.includes(base) || term.includes(s));
+    });
+    if (missingFromTitle.length) {
+      log(`Skipping: title requires ${missingFromTitle.join(', ')} (not in profile skills)`);
+      return false;
+    }
+  }
+  const roleLower = String(ROLE || '').toLowerCase();
+  if (/\b(test|testing|tester|qa|quality assurance|sdet)\b/i.test(titleLower) &&
+      !/\b(test|testing|tester|qa|quality assurance|sdet)\b/i.test(roleLower)) {
+    return false;
+  }
+  const nonTechTitle = /\b(graphic\s*design\w*|visual\s*design\w*|illustrator|video\s*editor|animator|content\s*writer|copywriter|hr\b|human\s*resource|recruiter|sales\s*executive|business\s*development|telecaller|accountant)\b/i;
+  if (nonTechTitle.test(titleLower) && roleLower && !nonTechTitle.test(roleLower)) {
+    return false;
+  }
+  if (MATCH_CITIES.length) {
+    const place = String(location || '').toLowerCase();
+    const cityHit = MATCH_CITIES.some(c => {
+      const target = c.toLowerCase();
+      return (CITY_ALIASES[target] || [target]).some(name => place.includes(name));
+    });
+    const remoteHit = /\b(remote|work from home|wfh|anywhere)\b/i.test(place);
+    if (!cityHit && !remoteHit) return false;
+  }
+  if (TARGET_COUNTRY !== 'India') {
+    const targetNames = CITY_ALIASES[TARGET_COUNTRY.toLowerCase()] || [TARGET_COUNTRY.toLowerCase()];
+    if (!targetNames.some(name => String(location || '').toLowerCase().includes(name))) return false;
+  }
+  if (REQUIRE_VISA_SPONSORSHIP) {
+    const indianLocation = /\b(india|chennai|bangalore|bengaluru|mumbai|hyderabad|pune|delhi|new delhi|kolkata|noida|gurgaon|gurugram|kochi|coimbatore|ahmedabad|jaipur|chandigarh|indore|bhopal|nagpur|mysore|mysuru|surat|goa|visakhapatnam|vizag|vijayawada|thiruvananthapuram|trivandrum|madurai|trichy|tiruchirappalli|salem|vadodara|lucknow|kanpur|patna|bhubaneswar|mangalore|mangaluru|nashik|aurangabad|rajkot|jodhpur|udaipur|guwahati)\b/i;
+    const overseasCities = MATCH_CITIES.filter(city => !indianLocation.test(city) && !/\b(remote|work from home|wfh|anywhere)\b/i.test(city));
+    const place = String(location || '').toLowerCase();
+    const overseasMatch = overseasCities.some(city => (CITY_ALIASES[city.toLowerCase()] || [city.toLowerCase()]).some(name => place.includes(name)));
+    if (overseasMatch && !indianLocation.test(place)) {
+      const details = `${title} ${text}`;
+      const denied = /\b(no visa sponsorship|visa sponsorship (?:is )?not available|cannot sponsor|unable to sponsor|do not sponsor|without sponsorship|must (?:already )?have (?:valid )?work authori[sz]ation)\b/i.test(details);
+      const supported = /\b(visa sponsorship (?:available|provided|offered)|visa support (?:available|provided|offered)|(?:will|can) sponsor (?:a )?(?:work )?visa|(?:work|employment) visa (?:provided|sponsored)|work permit (?:sponsorship|provided)|visa and relocation support|sponsorship available)\b/i.test(details);
+      if (denied || !supported) { log(`Skipping: ${denied ? 'visa sponsorship unavailable' : 'visa sponsorship not confirmed'}`); return false; }
+    }
+  }
+  if (EXPERIENCE_YEARS > 0) {
+    const expText = `${title} ${String(text || '').slice(0, 5000)}`;
+    const m = expText.match(/\b(?:minimum(?:\s+of)?|at\s+least|requires?)\s*(\d{1,2})\+?\s*(?:years?|yrs?)\b/i)
+      || expText.match(/\b(\d{1,2})\s*(?:to|-|–)\s*\d{1,2}\s*(?:years?|yrs?)\b/i);
+    if (m && Number(m[1]) > EXPERIENCE_YEARS) return false;
+  }
+  if (SALARY_MIN_LPA || SALARY_MAX_LPA) {
+    const vals = [...String(text || '').slice(0, 5000).matchAll(/(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?|lakh\/yr)\b/ig)]
+      .map(m => Number(m[1])).filter(n => Number.isFinite(n) && n > 0 && n < 200);
+    if (vals.length) {
+      const minV = Math.min(...vals), maxV = Math.max(...vals);
+      if (SALARY_MIN_LPA && maxV < SALARY_MIN_LPA) return false;
+      if (SALARY_MAX_LPA && minV > SALARY_MAX_LPA) return false;
+    }
+  }
+  return true;
+}
+
+async function recordApplicationStatus({ portal, title, company = '', location = '', url, externalApplyUrl = '', matchScore = 0, status = 'applied', route = 'portal' }) {
+  if (!USER_ID || !url || !portal || !title) return false;
+  try {
+    if (mongoose.connection.readyState === 0) {
+      await mongoose.connect(process.env.MONGO_URI || 'mongodb://admin:changeme@localhost:27017/jobagent?authSource=admin');
+    }
+    const Job = require('../models/Job');
+    const Application = require('../models/Application');
+    const job = await Job.findOneAndUpdate(
+      { portal, url },
+      { $set: { title, company, location, portal, url, matchScore, applicationRoute: route, externalApplyUrl } },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+    const appUpdate = { status, portal, matchScore, applicationRoute: route, externalApplyUrl };
+    if (status === 'applied') appUpdate.appliedAt = new Date();
+    await Application.findOneAndUpdate(
+      { user: USER_ID, job: job._id },
+      { $set: appUpdate, $setOnInsert: { user: USER_ID, job: job._id } },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+    return true;
+  } catch (error) {
+    log('Could not persist application status: ' + error.message);
+    return false;
+  }
+}
+
+async function attemptCompanyPortalApply(page, details) {
+  const { portal, title, company = '', location = '', url, externalApplyUrl, matchScore: score = 0 } = details;
+  let extPage = null;
+  let ownsPage = false;
+
+  if (findAvoidedCompany([company, externalApplyUrl])) {
+    log(`Skipping company portal apply for avoided company: ${company || externalApplyUrl}`);
+    return false;
+  }
+
+  try {
+    const contextPages = page.context().pages();
+    extPage = contextPages.slice().reverse().find(p => p.url() && !isPortalUrl(p.url(), portal));
+    if (!extPage && externalApplyUrl && externalApplyUrl !== url) {
+      extPage = await page.context().newPage();
+      ownsPage = true;
+      await extPage.goto(externalApplyUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await delay(2000);
+    }
+    if (!extPage) {
+      await recordExternalApplication(details);
+      return false;
+    }
+
+    const finalExternalUrl = extPage.url() || externalApplyUrl || url;
+    const bodyText = (await extPage.locator('body').innerText().catch(() => '')).toLowerCase();
+    if (/verify you are human|captcha|checking your browser|otp|verification code/.test(bodyText)
+        || await extPage.locator('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], input[type="password"]:visible').count().catch(() => 0)) {
+      log('Company portal requires login/CAPTCHA/verification — leaving for manual apply: ' + finalExternalUrl);
+      await recordExternalApplication({ ...details, externalApplyUrl: finalExternalUrl });
+      return false;
+    }
+
+    // If on company job-description page first, try clicking its Apply CTA
+    const visibleInputsCount = await extPage.locator('form input:visible, form textarea:visible, form select:visible').count().catch(() => 0);
+    if (visibleInputsCount < 2) {
+      const cta = extPage.locator('a:has-text("Apply"), button:has-text("Apply")').first();
+      if (await cta.isVisible().catch(() => false)) {
+        await cta.click().catch(() => {});
+        await delay(2200);
+      }
+    }
+
+    if (RESUME_PATH && fs.existsSync(RESUME_PATH)) {
+      const fileInput = extPage.locator('input[type="file"]').first();
+      if (await fileInput.count()) await fileInput.setInputFiles(RESUME_PATH).catch(() => {});
+    }
+
+    const parts = CANDIDATE_NAME.trim().split(/\s+/).filter(Boolean);
+    const first = parts[0] || '';
+    const last = parts.length > 1 ? parts.slice(1).join(' ') : first;
+    const inputs = extPage.locator('input:visible:not([type="hidden"]):not([type="file"]):not([type="submit"]), textarea:visible');
+    for (let i = 0; i < await inputs.count(); i++) {
+      const el = inputs.nth(i);
+      const val = await el.inputValue().catch(() => '');
+      if (val) continue;
+      const meta = (await el.evaluate(node => (
+        [node.labels?.[0]?.innerText, node.getAttribute('aria-label'), node.placeholder, node.name, node.id].filter(Boolean).join(' ')
+      )).catch(() => '')).toLowerCase();
+      let fill = '';
+      if (/email/.test(meta)) fill = CANDIDATE_EMAIL;
+      else if (/phone|mobile|tel/.test(meta)) fill = CANDIDATE_PHONE;
+      else if (/first.*name|fname/.test(meta)) fill = first;
+      else if (/last.*name|lname|surname/.test(meta)) fill = last;
+      else if (/name/.test(meta) && !/company|school|college/.test(meta)) fill = CANDIDATE_NAME;
+      else if (/city|location/.test(meta) && CITIES.length) fill = CITIES[0];
+      else if (/experience|years/.test(meta) && EXPERIENCE_YEARS) fill = String(EXPERIENCE_YEARS);
+      if (fill) await el.fill(fill).catch(() => {});
+    }
+
+    const missing = await resolveRequiredFields(extPage.locator('body'), { portal, jobTitle: title, jobUrl: finalExternalUrl });
+    const invalid = await extPage.locator('form :invalid').evaluateAll(els => els.some(e => e.offsetParent !== null)).catch(() => true);
+    if (missing || invalid) {
+      await recordExternalApplication({ ...details, externalApplyUrl: finalExternalUrl });
+      return false;
+    }
+
+    const submit = extPage.locator('button:has-text("Submit"), button:has-text("Apply"), input[type="submit"]').first();
+    if (!await submit.isVisible().catch(() => false)) {
+      await recordExternalApplication({ ...details, externalApplyUrl: finalExternalUrl });
+      return false;
+    }
+    await submit.click();
+    await delay(2500);
+    if (await confirmApply(extPage)) {
+      await recordApplicationStatus({ portal, title, company, location, url, externalApplyUrl: finalExternalUrl, matchScore: score, status: 'applied', route: 'external' });
+      log('✓ Applied on company portal: ' + title);
+      return true;
+    }
+
+    await recordExternalApplication({ ...details, externalApplyUrl: finalExternalUrl });
+    return false;
+  } catch (err) {
+    log('Company portal apply fallback: ' + err.message);
+    await recordExternalApplication(details);
+    return false;
+  } finally {
+    if (ownsPage && extPage) await extPage.close().catch(() => {});
+  }
 }
 
 // ═══════════════════════════════════════════════
@@ -205,8 +537,7 @@ async function runShine(page) {
 
   // ── 3. Search jobs ──
   writeStatus('Searching: ' + ROLE);
-  const slug = ROLE.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  await page.goto(`https://www.shine.com/job-search/${slug}-jobs`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(buildSearchUrl('shine'), { waitUntil: 'domcontentloaded', timeout: 30000 });
   await delay(3000);
   await snap(page);
 
@@ -226,11 +557,14 @@ async function runShine(page) {
       await snap(page);
 
       const title = await getJobTitle(page, 'shine');
-      const score = matchScore(title);
+      const company = await page.locator('.jobDetail_company, .jd-company-name, [class*="companyName"], [class*="compName"]').first().innerText().catch(() => '');
+      const location = await page.locator('.job-location, [class*="jobLocation"], [class*="location"]').first().innerText().catch(() => '');
+      const desc = await page.locator('.jobDetail, [class*="jobDetail"], main').first().innerText().catch(() => '');
+      const score = matchScore(desc, title);
       log(`Job: "${title}" — score ${score}% (min ${MIN_MATCH}%)`);
 
-      if (score < MIN_MATCH) {
-        log(`Skipping: score too low`);
+      if (!jobFitsProfile({ title, company, location, text: desc }) || score < MIN_MATCH) {
+        log(`Skipping: profile/score mismatch`);
         writeStatus(`Skipped: "${title}" (${score}% < ${MIN_MATCH}%)`);
         continue;
       }
@@ -239,8 +573,8 @@ async function runShine(page) {
       if (alreadyApplied) { log('Already applied to this job'); continue; }
       const externalApplyUrl = await findExternalApplyUrl(page, 'shine');
       if (externalApplyUrl) {
-        await recordExternalApplication({ portal: 'shine', title, url, externalApplyUrl, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'shine', title, company, location, url, externalApplyUrl, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
 
@@ -255,8 +589,8 @@ async function runShine(page) {
       await snap(page);
       const externalDestination = await detectExternalRedirect(page, 'shine', previousUrls);
       if (externalDestination) {
-        await recordExternalApplication({ portal: 'shine', title, url, externalApplyUrl: externalDestination, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'shine', title, company, location, url, externalApplyUrl: externalDestination, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
 
@@ -457,8 +791,7 @@ async function runNaukri(page) {
   }
 
   writeStatus('Searching: ' + ROLE);
-  const slug = ROLE.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  await page.goto(`https://www.naukri.com/${slug}-jobs`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(buildSearchUrl('naukri'), { waitUntil: 'domcontentloaded', timeout: 30000 });
   await delay(3000);
   await snap(page);
 
@@ -475,13 +808,16 @@ async function runNaukri(page) {
       await snap(page);
 
       const title = await getJobTitle(page, 'naukri');
-      const score = matchScore(title);
+      const company = await page.locator('.jd-header-comp-name a, [class*="comp-name"] a').first().innerText().catch(() => '');
+      const location = await page.locator('[class*="jhc__loc"], [class*="location"] span, .jd-header-location span').first().innerText().catch(() => '');
+      const desc = await page.locator('.job-desc, [class*="job-desc"], [class*="jobDescription"], main').first().innerText().catch(() => '');
+      const score = matchScore(desc, title);
       log(`Job: "${title}" — score ${score}%`);
-      if (score < MIN_MATCH) { log('Skipping: score too low'); continue; }
+      if (!jobFitsProfile({ title, company, location, text: desc }) || score < MIN_MATCH) { log('Skipping: profile/score mismatch'); continue; }
       const externalApplyUrl = await findExternalApplyUrl(page, 'naukri');
       if (externalApplyUrl) {
-        await recordExternalApplication({ portal: 'naukri', title, url, externalApplyUrl, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'naukri', title, company, location, url, externalApplyUrl, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
 
@@ -495,8 +831,8 @@ async function runNaukri(page) {
       await snap(page);
       const externalDestination = await detectExternalRedirect(page, 'naukri', previousUrls);
       if (externalDestination) {
-        await recordExternalApplication({ portal: 'naukri', title, url, externalApplyUrl: externalDestination, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'naukri', title, company, location, url, externalApplyUrl: externalDestination, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
 
@@ -560,19 +896,21 @@ async function collectNaukriJobs(page) {
 async function runIndeed(page) {
   let applied = 0;
   writeStatus('Searching Indeed: ' + ROLE);
-  await page.goto('https://www.indeed.com/jobs?q=' + encodeURIComponent(ROLE), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  const searchUrl = buildSearchUrl('indeed');
+  const indeedOrigin = new URL(searchUrl).origin;
+  await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await delay(2500);
-  const links = await page.$$eval('a[href*="/viewjob"], a[href*="jk="]', (anchors) => {
+  const links = await page.$$eval('a[href*="/viewjob"], a[href*="jk="]', (anchors, origin) => {
     const found = new Set();
     anchors.forEach((a) => {
       try {
         const u = new URL(a.href);
         const jk = u.searchParams.get('jk');
-        if (jk && /indeed\.com$/.test(u.hostname)) found.add('https://www.indeed.com/viewjob?jk=' + encodeURIComponent(jk));
+        if (jk && /indeed\.com$/.test(u.hostname)) found.add(origin + '/viewjob?jk=' + encodeURIComponent(jk));
       } catch (_) {}
     });
     return [...found].slice(0, 25);
-  }).catch(() => []);
+  }, indeedOrigin).catch(() => []);
   if (!links.length) return writeStatus('No Indeed jobs found');
 
   for (const url of links) {
@@ -581,14 +919,17 @@ async function runIndeed(page) {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await delay(1600);
       const title = await page.$eval('[data-testid="jobsearch-JobInfoHeader-title"], h1#jobTitle, h1', (el) => el.innerText.trim()).catch(() => '');
-      if (!title || matchScore(title) < MIN_MATCH) continue;
+      const company = await page.locator('[data-testid="inlineHeader-companyName"], [data-testid="jobsearch-JobInfoHeader-companyName"]').first().innerText().catch(() => '');
+      const location = await page.locator('[data-testid="job-location"], #jobLocationText, [data-testid="jobsearch-JobInfoHeader-companyLocation"]').first().innerText().catch(() => '');
+      const desc = await page.locator('#jobDescriptionText, [data-testid="jobDescriptionText"]').first().innerText().catch(() => '');
+      const score = matchScore(desc, title);
+      if (!title || !jobFitsProfile({ title, company, location, text: desc }) || score < MIN_MATCH) continue;
       const text = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
       if (/you have already applied|you applied to this job/.test(text)) continue;
-      const score = matchScore(title);
       const externalApplyUrl = await findExternalApplyUrl(page, 'indeed');
       if (externalApplyUrl) {
-        await recordExternalApplication({ portal: 'indeed', title, url, externalApplyUrl, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'indeed', title, company, location, url, externalApplyUrl, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
 
@@ -604,8 +945,8 @@ async function runIndeed(page) {
       await delay(1800);
       const externalDestination = await detectExternalRedirect(page, 'indeed', previousUrls);
       if (externalDestination) {
-        await recordExternalApplication({ portal: 'indeed', title, url, externalApplyUrl: externalDestination, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'indeed', title, company, location, url, externalApplyUrl: externalDestination, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
       if (!/indeed\.com$/i.test(new URL(page.url()).hostname)) continue;
@@ -629,23 +970,24 @@ async function runIndeed(page) {
 // ═══════════════════════════════════════════════
 //  LINKEDIN — Easy Apply only; external apply routes are skipped
 // ═══════════════════════════════════════════════
-function portalRoleScore(title) {
-  const text = (title || '').toLowerCase();
+function portalRoleScore(title, text = '') {
+  const titleText = (title || '').toLowerCase();
   const words = ROLE.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const roleScore = words.length ? Math.round(words.filter(word => text.includes(word)).length / words.length * 100) : 0;
-  return Math.max(matchScore(title), roleScore);
+  const roleScore = words.length ? Math.round(words.filter(word => titleText.includes(word)).length / words.length * 100) : 0;
+  return Math.max(matchScore(text, title), roleScore);
 }
 async function runLinkedIn(page) {
   let applied = 0;
   writeStatus('Searching LinkedIn: ' + ROLE);
-  await page.goto('https://www.linkedin.com/jobs/search/?keywords=' + encodeURIComponent(ROLE), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  const liSearchUrl = buildSearchUrl('linkedin');
+  await page.goto(liSearchUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await delay(2500);
   if (await needsLinkedInSignIn(page)) {
     if (!EMAIL || !PASS || !await loginLinkedIn(page)) {
       writeStatus('LinkedIn sign-in or verification required — sign in manually; no challenge is bypassed');
       return;
     }
-    await page.goto('https://www.linkedin.com/jobs/search/?keywords=' + encodeURIComponent(ROLE), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.goto(liSearchUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await delay(2000);
   }
 
@@ -672,14 +1014,16 @@ async function runLinkedIn(page) {
       }
       const title = await page.locator('.job-details-jobs-unified-top-card__job-title h1, .jobs-unified-top-card__job-title h1, h1').first().innerText().catch(() => '');
       const company = await page.locator('.job-details-jobs-unified-top-card__company-name a, .jobs-unified-top-card__company-name a').first().innerText().catch(() => '');
-      if (!title || portalRoleScore(title) < MIN_MATCH) continue;
+      const location = await page.locator('.job-details-jobs-unified-top-card__tertiary-description-container .tvm__text, .jobs-unified-top-card__bullet').first().innerText().catch(() => '');
+      const desc = await page.locator('.jobs-description-content__text, [class*="jobs-description"]').first().innerText().catch(() => '');
+      const score = portalRoleScore(title, desc);
+      if (!title || !jobFitsProfile({ title, company, location, text: desc }) || score < MIN_MATCH) continue;
       const body = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
       if (/you applied|application submitted|application sent/.test(body)) continue;
-      const score = portalRoleScore(title);
       const externalApplyUrl = await findExternalApplyUrl(page, 'linkedin');
       if (externalApplyUrl) {
-        await recordExternalApplication({ portal: 'linkedin', title, company, url, externalApplyUrl, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'linkedin', title, company, location, url, externalApplyUrl, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
 
@@ -773,7 +1117,7 @@ async function needsLinkedInSignIn(page) {
 async function runHirist(page) {
   let applied = 0;
   writeStatus('Searching Hirist: ' + ROLE);
-  await page.goto('https://www.hirist.com/search/?q=' + encodeURIComponent(ROLE), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(buildSearchUrl('hirist'), { waitUntil: 'domcontentloaded', timeout: 30000 });
   await delay(2500);
   const links = await page.$$eval('a[href*="/c/"]', (anchors) => {
     const found = new Set();
@@ -794,14 +1138,16 @@ async function runHirist(page) {
       await delay(1700);
       const title = await page.locator('h1.job-title, .jd-title h1, [itemprop="title"], h1').first().innerText().catch(() => '');
       const company = await page.locator('.company-name, [itemprop="hiringOrganization"] [itemprop="name"]').first().innerText().catch(() => '');
-      if (!title || portalRoleScore(title) < MIN_MATCH) continue;
+      const location = await page.locator('[itemprop="jobLocation"], [class*="location"], .jd-location').first().innerText().catch(() => '');
+      const desc = await page.locator('.job-description, [class*="jobDescription"], [itemprop="description"]').first().innerText().catch(() => '');
+      const score = portalRoleScore(title, desc);
+      if (!title || !jobFitsProfile({ title, company, location, text: desc }) || score < MIN_MATCH) continue;
       const body = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
       if (/already applied|you have applied|application submitted|applied successfully/.test(body)) continue;
-      const score = portalRoleScore(title);
       const externalApplyUrl = await findExternalApplyUrl(page, 'hirist');
       if (externalApplyUrl) {
-        await recordExternalApplication({ portal: 'hirist', title, company, url, externalApplyUrl, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'hirist', title, company, location, url, externalApplyUrl, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
       if (/captcha|verify your identity|security check/.test(body)) {
@@ -822,8 +1168,8 @@ async function runHirist(page) {
       await delay(1600);
       const externalDestination = await detectExternalRedirect(page, 'hirist', previousUrls);
       if (externalDestination) {
-        await recordExternalApplication({ portal: 'hirist', title, company, url, externalApplyUrl: externalDestination, matchScore: score });
-        writeStatus('Needs external application: ' + title);
+        if (await attemptCompanyPortalApply(page, { portal: 'hirist', title, company, location, url, externalApplyUrl: externalDestination, matchScore: score })) applied++;
+        else writeStatus('Needs external application: ' + title);
         continue;
       }
       let bodyAfter = (await page.locator('body').innerText().catch(() => '')).toLowerCase();

@@ -9,8 +9,8 @@
   <style>
     :root {
       --ink: #18251f; --muted: #738078; --line: #e3e8e2;
-      --bg: #f8f9f6; --lime: #d9fb63; --purple: #e8e3ff;
-      --peach: #ffdfd4; --mint: #d7f3df; --green: #638e71;
+      --bg: #f8f9f6; --lime: #d9eff8; --purple: #e4eee6;
+      --peach: #ffdfd4; --mint: #e4eee6; --green: #79b991;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -55,8 +55,7 @@
       font-size: 9px; background: var(--lime); border-radius: 8px;
       padding: 2px 5px; font-weight: 700; color: var(--ink);
     }
-    .side-nav a:not([data-page="dashboard"]) { display: none; }
-    #open-webapp, .aa-log-btn { display: none !important; }
+    .side-nav { display: none !important; }
     .side-nav a.active, .side-nav a:hover {
       background: #edf0eb; color: var(--ink);
     }
@@ -103,6 +102,7 @@
     .aa-portal-header {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
+    .aa-portal-header > div:first-child { min-width: 0; flex: 1; }
     .aa-portal-name {
       font-size: 12px; font-weight: 700; display: flex;
       align-items: center; gap: 7px; text-transform: capitalize;
@@ -110,21 +110,21 @@
     .aa-dot {
       width: 7px; height: 7px; border-radius: 50%; background: #ccc; flex-shrink: 0;
     }
-    .aa-dot.running { background: #638e71; animation: pulse 1.2s infinite; }
-    .aa-dot.done { background: #7b6fd4; }
+    .aa-dot.running { background: #79b991; animation: pulse 1.2s infinite; }
+    .aa-dot.done { background: #5aaed6; }
     .aa-dot.error { background: #d96e61; }
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
-    .aa-portal-status { font-size: 10px; color: var(--muted); margin-top: 3px; }
-    .aa-actions { display: flex; gap: 5px; align-items: center; }
+    .aa-portal-status { font-size: 10px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .aa-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
     .aa-start { background: var(--ink); color: #fff; border: 0; border-radius: 6px; padding: 5px 10px; font: 700 10px 'DM Sans'; cursor: pointer; }
     .aa-stop { background: #fdecea; color: #c0392b; border: 1px solid #f5c6c2; border-radius: 6px; padding: 5px 10px; font: 700 10px 'DM Sans'; cursor: pointer; display: none; }
-    .aa-log-btn { background: #f4f6f2; color: #4a5a51; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: 700 10px 'DM Sans'; cursor: pointer; }
+    .aa-log-btn { background: #f4f6f2; color: #a6b5a9; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: 700 10px 'DM Sans'; cursor: pointer; }
     .aa-log-panel {
-      background: #0d1117; color: #58d68d; font: 10px/1.5 monospace;
+      background: #0d1117; color: #c3dcc9; font: 10px/1.5 monospace;
       padding: 8px 10px; border-radius: 7px; margin-top: 8px;
       max-height: 100px; overflow-y: auto; display: none;
     }
-    .aa-log-panel div { border-bottom: 1px solid #1a2a1a; padding: 1px 0; }
+    .aa-log-panel div { border-bottom: 1px solid #25352b; padding: 1px 0; }
     .aa-no-portal { font-size: 12px; color: var(--muted); padding: 10px 0; }
     .aa-no-portal a { color: var(--green); font-weight: 700; cursor: pointer; }
     .aa-card-header {
@@ -132,11 +132,17 @@
       margin-bottom: 10px;
     }
     .aa-card-header h4 { font: 700 13px Manrope; }
-    .aa-stop-all {
-      background: #fdecea; color: #c0392b; border: 1px solid #f5c6c2;
+    .aa-start-all, .aa-stop-all {
       border-radius: 6px; padding: 5px 10px; font: 700 10px 'DM Sans';
-      cursor: pointer; display: none;
+      cursor: pointer;
     }
+    .aa-start-all { background: var(--ink); color: #fff; border: 0; }
+    .aa-stop-all { background: #fdecea; color: #c0392b; border: 1px solid #f5c6c2; display: none; }
+    .aa-options { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:0 0 10px; color:var(--muted); font-size:11px; }
+    .aa-options select { max-width:150px; padding:5px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+    .aa-select-all { display:flex; gap:4px; align-items:center; margin-left:auto; cursor:pointer; }
+    .aa-portal-select { accent-color:#79b991; width:14px; height:14px; cursor:pointer; }
+
 
     /* ── Job matches ── */
     .job-card {
@@ -152,7 +158,7 @@
     .job-title { font: 700 12px 'DM Sans'; }
     .job-meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
     .match-score {
-      background: #e8f7d0; color: #4e7e36; border-radius: 10px;
+      background: #dff2fb; color: #315a70; border-radius: 10px;
       padding: 2px 6px; font-size: 9px; font-weight: 700;
     }
     .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
@@ -165,7 +171,7 @@
       letter-spacing: .5px; margin-bottom: 6px;
     }
     .kanban-col-title span {
-      background: #dfe4dd; border-radius: 7px; padding: 2px 5px; margin-left: 3px;
+      background: #d5e6d9; border-radius: 7px; padding: 2px 5px; margin-left: 3px;
     }
     .track-card {
       background: #f8faf7; border: 1px solid var(--line); border-radius: 7px;
@@ -173,7 +179,7 @@
     }
     .track-card b { font-size: 11px; display: block; margin-bottom: 2px; }
     .track-card small { color: var(--muted); font-size: 9px; }
-    .track-card.interview { border-left: 3px solid #76b582; }
+    .track-card.interview { border-left: 3px solid #79b991; }
     .empty-card {
       background: transparent; border: 1px dashed #cbd3cb; border-radius: 7px;
       color: #829087; font-size: 10px; padding: 8px; text-align: center;
@@ -192,7 +198,7 @@
     .prof-field { margin-bottom: 10px; }
     .prof-field:last-child { margin-bottom: 0; }
     .prof-field label {
-      font-size: 10px; font-weight: 700; color: #4a5a51; letter-spacing: .3px;
+      font-size: 10px; font-weight: 700; color: #a6b5a9; letter-spacing: .3px;
       text-transform: uppercase; display: block; margin-bottom: 4px;
     }
     .prof-field input, .prof-field select {
@@ -264,8 +270,8 @@
     .section-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .section-row h4 { font: 700 13px Manrope; }
     .link-btn { background: none; border: 0; color: var(--green); font: 700 11px 'DM Sans'; cursor: pointer; }
-    .chip { background: #e8f7d0; color: #3f7136; padding: 2px 7px; border-radius: 10px; font-size: 10px; display: inline-flex; align-items: center; gap: 3px; }
-    .chip button { border: 0; background: none; cursor: pointer; font-size: 11px; color: #3f7136; padding: 0; }
+    .chip { background: #dff2fb; color: #315a70; padding: 2px 7px; border-radius: 10px; font-size: 10px; display: inline-flex; align-items: center; gap: 3px; }
+    .chip button { border: 0; background: none; cursor: pointer; font-size: 11px; color: #315a70; padding: 0; }
     .chip-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border: 1px solid #dbe1da; border-radius: 7px; min-height: 30px; background: #fff; }
     .chip-text-input { width: 100%; height: 28px; padding: 0 9px; border: 1px solid #dbe1da; border-radius: 7px; font: 11px 'DM Sans'; margin-top: 5px; outline: none; }
     .chip-text-input:focus { border-color: var(--green); }
@@ -293,11 +299,190 @@
       gap: 6px; background: #f8faf7; cursor: pointer; margin-bottom: 8px;
     }
     .reg-resume-zone:hover { border-color: var(--green); }
-    .reg-resume-zone.uploaded { border-color: var(--green); border-style: solid; background: #edf7ee; }
+    .reg-resume-zone.uploaded { border-color: var(--green); border-style: solid; background: #eaf7fc; }
     .reg-resume-btn { background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 7px; font: 700 11px 'DM Sans'; cursor: pointer; border: 0; }
     .reg-resume-status { font-size: 10px; color: var(--green); min-height: 14px; }
     .reg-divider { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10px; margin: 6px 0; }
     .reg-divider::before, .reg-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+    /* Premium dark auto-apply theme */
+    :root { --ink:#f4faf7; --muted:#adb9af; --line:#25352b; --bg:#101812; --lime:#9ac7a7; --purple:#1e3225; --peach:#3a2927; --mint:#153b2c; --green:#79b991; }
+    body { width:440px; min-height:560px; max-height:640px; background:#101812; color:var(--ink); }
+    .sidebar { background:#121b15; border-bottom:1px solid #25352b; padding:8px 12px; }
+    .brand { color:#fff; padding:8px 6px; }
+    .brand-mark { background:var(--lime); color:#06100b; }
+    .side-nav a { color:#bdc9bf; }
+    .side-nav a.active, .side-nav a:hover { color:#fff; background:#20352a; }
+    #extension-logout { background:#211c1c !important; color:#ff8b7d !important; border:1px solid #56302b !important; }
+    .pages { background:#101812; }
+    .page { padding:16px 16px 20px; }
+    .kpi-strip { background:#17231b; border:1px solid #2b3b34; border-radius:14px; margin-bottom:16px; }
+    .kpi { padding:14px 12px; }
+    .kpi-icon { background:#203a2a !important; color:#c3dcc9; border-radius:10px; }
+    .kpi strong { color:#fff; font-size:22px; }
+    .kpi span { color:#adb9af; }
+    .aa-card-header h4 { color:#fff; letter-spacing:.2px; }
+    .aa-card-header { margin:2px 0 10px; }
+    .aa-portal-row { background:#17231b; border:1px solid #293a30; border-radius:14px; padding:12px 13px; margin-bottom:9px; box-shadow:0 5px 18px #0005; }
+    .aa-portal-name { color:#fff; font-size:13px; }
+    .aa-portal-status { color:#a6b5a9; }
+    .aa-dot.running { background:#9ac7a7; box-shadow:0 0 0 4px #79b99122,0 0 12px #79b991; }
+    .aa-dot.done { background:#79b991; }
+    .aa-dot.error { background:#ff7467; }
+    .aa-portal-row:has(.aa-dot.running) { border-color:#79b991; box-shadow:0 0 0 1px #79b99133,0 8px 22px #0008; }
+    #toast { background:#79b991; color:#06100b; font-weight:700; }
+    .aa-start { background:#79b991; color:#06100b; border-radius:8px; padding:7px 12px; }
+    .aa-start:hover { background:#c3dcc9; }
+    .aa-log-btn { background:#1a2a20; color:#c8d2ca; border:1px solid #2b3f36; border-radius:8px; padding:6px 8px; font-size:11px; }
+    .aa-log-btn:hover { background:#25352b; color:#fff; }
+    .aa-stop { background:#351f20; color:#ff8f84; border-color:#713b39; border-radius:8px; padding:7px 12px; }
+    .aa-start-all { background:#79b991; color:#06100b; border-radius:9px; }
+    .aa-start-all:hover { background:#c3dcc9; }
+    .aa-stop-all { background:#241d1f; color:#ff9589; border-color:#6b3a38; border-radius:9px; }
+    .aa-count { color:#9ac7a7; font-weight:700; }
+    .aa-no-portal { color:#adb9af; }
+    .aa-no-portal a, .link-btn { color:#9ac7a7; }
+    .aa-hero { background:#17231b; border-color:#293a30; }
+    .login-wrap { background:#101812; }
+    .login-card { background:#17231b; color:#fff; border:1px solid #293a30; box-shadow:0 15px 50px #0009; }
+    .login-card input { background:#14121c; color:#fff; border-color:#35483b; }
+    .login-card .btn-primary { background:#79b991; color:#06100b; }
+    .toast { background:#79b991; color:#06100b; }
+    /* Automation cockpit */
+    body { width:440px; max-height:640px; }
+    .shell { height:640px; }
+    .pages { scrollbar-color:#385345 #101812; }
+    #page-dashboard { padding:14px 14px 22px; }
+    .workspace-intro { position:relative; overflow:hidden; padding:16px 17px; margin-bottom:12px; border:1px solid #385345; border-radius:16px; background:radial-gradient(circle at 100% 0%,#203a2a 0%,#19271e 45%,#111a24 100%); }
+    .workspace-intro::after { content:''; position:absolute; width:125px; height:125px; right:-45px; top:-65px; border-radius:50%; border:22px solid #79b99118; pointer-events:none; }
+    .workspace-eyebrow { display:flex; align-items:center; gap:7px; color:#c3dcc9; font-size:9px; font-weight:700; letter-spacing:1.5px; }
+    .workspace-intro h2 { font:800 19px Manrope,sans-serif; color:#f4faf7; letter-spacing:-.5px; margin:7px 0 4px; }
+    .workspace-intro p { max-width:320px; color:#bdc9bf; font-size:11px; line-height:1.45; }
+    .live-mark { display:inline-block; width:7px; height:7px; flex:none; border-radius:50%; background:#9ac7a7; box-shadow:0 0 0 3px #9ac7a722; }
+    .kpi-strip { display:grid; grid-template-columns:1fr auto; gap:10px; padding:14px 16px; margin-bottom:12px; background:#17231b; border-color:#2d4034; }
+    .kpi-main { display:flex; align-items:center; gap:11px; min-width:0; }
+    .kpi-main .kpi-icon { width:38px; height:38px; background:#203a2a; color:#c3dcc9; font-size:19px; }
+    .kpi-main strong { display:block; color:#fff; font:800 25px Manrope,sans-serif; line-height:1; }
+    .kpi-main span:last-child { display:block; color:#a6b5a9; font-size:10px; margin-top:3px; }
+    .kpi-goal { display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:3px; color:#a6b5a9; font-size:10px; }
+    .kpi-goal span:first-child { color:#d5e6d9; font-weight:700; }
+    .kpi-goal b { color:#fff; }
+    .kpi-track { grid-column:1/-1; height:5px; border-radius:6px; background:#25352b; overflow:hidden; }
+    .kpi-track span { display:block; width:0%; height:100%; border-radius:6px; background:linear-gradient(90deg,#79b991,#a9d0b2); transition:width .25s; }
+    .aa-setup-card,.aa-run-card { background:#151f18; border:1px solid #293a30; border-radius:16px; padding:14px; margin-bottom:12px; }
+    .aa-section-heading { display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; }
+    .aa-section-heading h3 { color:#f7faf8; font:800 13px Manrope,sans-serif; line-height:1.15; }
+    .aa-section-heading p { color:#a6b5a9; font-size:10px; line-height:1.35; margin-top:4px; }
+    .aa-step { display:grid; place-items:center; flex:none; width:26px; height:26px; border-radius:8px; background:#203a2a; color:#c3dcc9; font:800 10px Manrope,sans-serif; }
+    .aa-options { display:grid; grid-template-columns:95px minmax(0,1fr); align-items:center; gap:10px; margin:0 0 10px; }
+    .aa-options label { color:#a6b5a9; font-size:9px; font-weight:700; letter-spacing:.8px; }
+    .aa-options select { max-width:none; width:100%; height:34px; padding:0 10px; background:#1a2a20; color:#fff; border:1px solid #385345; border-radius:9px; font:700 11px 'DM Sans',sans-serif; }
+    .aa-profile-summary { display:flex; gap:6px; flex-wrap:wrap; align-items:center; min-height:27px; color:#c8d2ca; font-size:10px; line-height:1.35; }
+    .aa-profile-summary span { background:#20352a; border:1px solid #293a30; border-radius:7px; padding:4px 7px; }
+    .aa-profile-summary .warn { color:#ffb37e; background:#33271e; border-color:#6a442e; }
+    .aa-guardrails { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid #2d4034; }
+    .aa-guardrails span { color:#a6b5a9; font-size:10px; }
+    .aa-guardrails span + span::before { content:'·'; color:#79b991; margin-right:7px; }
+    .aa-portal-toolbar { display:flex; justify-content:space-between; align-items:center; padding:0 2px 10px; color:#a6b5a9; font-size:10px; }
+    .aa-select-all { margin:0; color:#d5e6d9; font-weight:700; }
+    .aa-select-all input,.aa-portal-select { accent-color:#9ac7a7; }
+    .aa-action-bar { position:sticky; top:-14px; z-index:5; display:flex; justify-content:space-between; align-items:center; gap:8px; margin:0 -14px 12px; padding:9px 14px; background:#19271e; border-top:1px solid #48405f; border-bottom:1px solid #48405f; box-shadow:0 6px 14px #0005; }
+    .aa-action-status { display:flex; align-items:center; gap:7px; color:#c8d2ca; font-size:10px; white-space:nowrap; }
+    .aa-global-actions { display:flex; gap:5px; align-items:center; }
+    .aa-start-all,.aa-stop-all { min-height:29px; padding:6px 10px; font-size:10px; white-space:nowrap; }
+    .aa-start-all:disabled,.aa-start:disabled { opacity:.55; cursor:wait; }
+    .aa-portal-row { position:relative; padding:12px; margin-bottom:8px; box-shadow:none; border-color:#35483b; }
+    .aa-portal-row:hover { border-color:#4b6a55; }
+    .aa-portal-header { align-items:flex-start; }
+    .aa-portal-name { gap:8px; font:800 12px Manrope,sans-serif; }
+    .aa-portal-select { margin:0; }
+    .aa-portal-status { white-space:normal; overflow-wrap:anywhere; line-height:1.35; margin-top:7px; max-height:44px; overflow:auto; }
+    .aa-portal-row .aa-portal-status:last-of-type { color:#bdc9bf; }
+    .aa-portal-row .aa-portal-status:last-of-type b { color:#c3dcc9; }
+    .aa-actions { gap:4px; }
+    .aa-start,.aa-stop { min-width:55px; min-height:28px; }
+    .aa-log-btn { min-width:28px; min-height:28px; }
+    .aa-log-panel { max-height:150px; color:#c8d2ca; border:1px solid #293a30; }
+    .aa-no-portal { padding:15px; background:#1a2a20; border:1px dashed #385345; border-radius:10px; line-height:1.5; }
+    .brand { flex:1; min-width:0; }
+    .brand-name { display:flex; flex-direction:column; gap:1px; line-height:1.1; white-space:nowrap; }
+    .brand-name small { color:#a6b8aa; font:700 7px 'DM Sans',sans-serif; letter-spacing:1.4px; }
+    #open-webapp { background:#79b991 !important; color:#06100b !important; }
+    .aa-edit-profile { display:inline-flex; margin-top:9px; padding:2px 0; border:0; background:none; color:#c3dcc9; font:700 10px 'DM Sans',sans-serif; cursor:pointer; }
+    .aa-edit-profile:hover { color:#d5e6d9; text-decoration:underline; }
+    .aa-action-status.is-idle .live-mark { background:#788b7d; box-shadow:none; }
+    .aa-portal-row.is-running { border-color:#79b991; box-shadow:0 0 0 1px #79b99133; }
+    .aa-portal-row:has(.aa-dot.error) { border-color:#78443e; }
+    .aa-portal-name { cursor:pointer; }
+    .aa-portal-region { color:#a6b5a9; font:700 8px 'DM Sans',sans-serif; letter-spacing:.45px; white-space:nowrap; }
+    .aa-portal-count { color:#c3dcc9 !important; }
+    .aa-portal-status:first-of-type { color:#bdc9bf; }
+    .aa-log-btn { font-size:10px; }
+    .aa-no-portal a:hover { text-decoration:underline; }
+    .aa-discover-card { background:#151f18; border:1px solid #293a30; border-radius:16px; padding:14px; margin-bottom:12px; }
+    .aa-discover-btn { width:100%; min-height:34px; margin-bottom:12px; border:1px solid #385345; border-radius:9px; background:#20352a; color:#c3dcc9; font:800 11px 'DM Sans',sans-serif; cursor:pointer; }
+    .aa-discover-btn:hover { background:#29475b; }
+    .aa-discover-label { display:block; margin-bottom:5px; color:#a6b5a9; font:700 9px 'DM Sans',sans-serif; letter-spacing:.8px; }
+    .aa-discover-input { display:flex; gap:6px; }
+    .aa-discover-input input { min-width:0; flex:1; height:34px; padding:0 9px; border:1px solid #385345; border-radius:8px; background:#1a2a20; color:#fff; font:500 10px 'DM Sans',sans-serif; }
+    .aa-discover-input button { flex:none; border:0; border-radius:8px; padding:0 9px; background:#79b991; color:#06100b; font:800 10px 'DM Sans',sans-serif; cursor:pointer; }
+    .aa-discover-note { margin-top:8px; color:#9aaa9d; font-size:9px; line-height:1.45; }
+
+    .aa-manual-tracker { color:var(--ink); }
+    .aa-manual-tracker summary { color:#c3dcc9 !important; padding:4px 0; }
+    .aa-manual-tracker input,
+    .aa-manual-tracker select { box-sizing:border-box; display:block; width:100%; min-height:36px; padding:8px 10px !important; border:1px solid #385345 !important; border-radius:8px !important; background:#17231b !important; color:#eef8fc !important; font:500 11px 'DM Sans',sans-serif !important; color-scheme:dark; }
+    .aa-manual-tracker input::placeholder { color:#91a396; opacity:1; }
+    .aa-manual-tracker input:focus,
+    .aa-manual-tracker select:focus { outline:2px solid #79b991; outline-offset:1px; border-color:#79b991 !important; }
+    .aa-manual-tracker .aa-discover-btn { margin-top:5px; border-color:#4b6a55; background:#203a2a; color:#c3dcc9; }
+    .aa-manual-tracker .aa-discover-btn:hover { background:#29475b; }
+    .aa-linkedin-assist { margin-top:8px; padding-top:8px; border-top:1px solid #293a30; }
+    .aa-linkedin-assist button { border:1px solid #385345; border-radius:7px; padding:5px 7px; background:#20352a; color:#c3dcc9; font:700 9px 'DM Sans',sans-serif; cursor:pointer; }
+    .aa-linkedin-panel { margin-top:7px; }
+    .aa-linkedin-panel textarea { display:block; width:100%; min-height:76px; padding:8px; border:1px solid #385345; border-radius:8px; background:#1a2a20; color:#fff; font:10px/1.45 'DM Sans',sans-serif; resize:vertical; }
+    .aa-linkedin-panel-actions { display:flex; gap:6px; margin-top:6px; }
+    button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible { outline:2px solid #9ac7a7; outline-offset:2px; }
+
+    /* Fit the popup viewport and keep scrolling inside the content pane */
+    html,body { width:440px; height:580px; min-height:0 !important; max-height:580px !important; overflow:hidden !important; }
+    .shell { display:flex; flex-direction:column; height:580px !important; min-height:0; overflow:hidden; }
+    .sidebar { flex:none; }
+    .pages { flex:1 1 auto !important; min-height:0; overflow-x:hidden !important; overflow-y:auto !important; }
+    /* Soft light-gray extension theme */
+    :root { --ink:#27313b; --muted:#68737f; --line:#d9dee4; --bg:#f2f4f6; --lime:#e7ebef; --purple:#e7ebef; --peach:#f0e8e6; --mint:#e8ece9; --green:#64748b; }
+    body,.shell,.pages,.page,.login-wrap { background:#f1f3f5 !important; color:#27313b !important; }
+    .sidebar { background:#e8ebee !important; border-color:#d5dbe1 !important; }
+    .brand,.brand-name,.aa-portal-name,.aa-section-heading h3,.workspace-intro h2,.kpi strong { color:#27313b !important; }
+    .brand-mark,.aa-start,.aa-start-all,#open-webapp,.aa-discover-input button,#toast,.toast,.login-card .btn-primary { background:#64748b !important; color:#fff !important; }
+    .side-nav a { color:#56616d !important; }
+    .side-nav a.active,.side-nav a:hover { color:#27313b !important; background:#dce1e6 !important; }
+    .kpi-strip,.aa-portal-row,.aa-setup-card,.aa-run-card,.aa-hero,.aa-discover-card,.login-card,.track-card,.resume-drop,.workspace-intro { background:#fff !important; border-color:#d9dee4 !important; color:#27313b !important; box-shadow:0 2px 8px #27313b0c !important; }
+    .aa-step,.kpi-icon,.aa-profile-summary span,.aa-discover-btn,.aa-linkedin-assist button { background:#e9edf1 !important; color:#475569 !important; border-color:#d2d9e0 !important; }
+    .aa-options select,.aa-discover-input input,.aa-manual-tracker input,.aa-manual-tracker select,.aa-linkedin-panel textarea,.login-card input { background:#f8f9fa !important; color:#27313b !important; border-color:#cbd2da !important; color-scheme:light; }
+    .aa-portal-status,.aa-section-heading p,.aa-options label,.aa-guardrails span,.aa-portal-region,.aa-discover-label,.aa-discover-note,.workspace-intro p,.kpi-goal,.kpi-main span:last-child,.aa-action-status,.brand-name small { color:#68737f !important; }
+    .aa-edit-profile,.aa-no-portal a,.link-btn,.aa-manual-tracker summary { color:#52657a !important; }
+    .aa-log-btn,.aa-log-panel { background:#f5f6f7 !important; color:#52606d !important; border-color:#d9dee4 !important; }
+    .aa-log-panel div { border-color:#e3e7eb !important; }
+    .aa-action-bar { background:#e9edf1 !important; border-color:#d5dbe1 !important; box-shadow:0 3px 10px #27313b12 !important; }
+    .aa-portal-row.is-running { border-color:#64748b !important; box-shadow:0 0 0 1px #64748b22 !important; }
+    .aa-portal-row:hover,.aa-discover-btn:hover,.aa-linkedin-assist button:hover { background:#f4f6f8 !important; }
+    .aa-dot.running,.aa-dot.done,.live-mark { background:#64748b !important; box-shadow:0 0 0 3px #64748b18 !important; }
+    .kpi-track { background:#e3e7eb !important; }
+    .kpi-track span { background:#64748b !important; }
+    .aa-stop,.aa-stop-all { background:#f7e9e7 !important; color:#9b4b43 !important; border-color:#ebccc8 !important; }
+    .aa-manual-tracker input:focus,.aa-manual-tracker select:focus { outline-color:#64748b !important; border-color:#64748b !important; }
+    .workspace-eyebrow,.aa-section-heading p,.aa-portal-status,.aa-portal-region,.aa-action-status,.aa-kpi-label,.kpi span,.kpi-goal,.kpi-main span:last-child,.aa-guardrails span,.aa-discover-note,.aa-discover-label,.brand-name small { color:#536170 !important; opacity:1 !important; }
+    .workspace-eyebrow { color:#526579 !important; }
+    .kpi-goal span:first-child,.kpi-goal b,.aa-count,.aa-portal-count,.aa-portal-row .aa-portal-status:last-of-type b { color:#526170 !important; }
+    .kpi-main > div { min-width:86px; }
+    .kpi-main #kpi-applied { color:#27313b !important; font:800 28px/1 Manrope,sans-serif !important; min-width:20px; }
+    .kpi-main > div > span { color:#536170 !important; font-size:10px; }
+    .aa-profile-summary span { color:#4f5b67 !important; background:#eef1f4 !important; border-color:#d9dee4 !important; }
+    .aa-section-heading p,.aa-portal-status,.aa-portal-region,.aa-options label { color:#536170 !important; }
+    .aa-guardrails span + span::before { color:#64748b !important; }
+    .aa-profile-summary { color:#4f5b67 !important; }
+    button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible { outline-color:#64748b !important; }
   </style>
 </head>
 <body>
@@ -305,21 +490,20 @@
 
   <!-- ── Top nav bar ── -->
   <div class="sidebar">
-    <a class="brand" href="#"><span class="brand-mark">cp</span></a>
+    <a class="brand" href="#" aria-label="CareerPilot"><span class="brand-mark">cp</span><span class="brand-name">CareerPilot<small>JOB AUTOMATION</small></span></a>
     <nav class="side-nav" id="side-nav">
       <a class="active" data-page="dashboard"><i>⌂</i> Dashboard</a>
-      <a data-page="matches"><i>✦</i> Matches</a>
       <a data-page="applications"><i>▣</i> Applied</a>
       <a data-page="resume"><i>▤</i> Résumé</a>
       <a data-page="profile"><i>◎</i> Profile</a>
       <a data-page="admin"><i>⚙</i> Admin</a>
     </nav>
-    <button id="open-webapp" title="Open full web dashboard" style="
+    <button id="open-webapp" title="Open the Job Report in the web app" style="
       flex-shrink:0; border:0; background:var(--lime); color:var(--ink);
       border-radius:7px; padding:5px 8px; font:700 10px 'DM Sans';
       cursor:pointer; white-space:nowrap; margin-left:4px;
-    ">⤢</button>
-    <button id="extension-logout" title="Sign out" style="
+    ">Job report ↗</button>
+    <button id="extension-logout" title="Sign out" aria-label="Sign out" style="
       flex-shrink:0; border:0; background:#fdecea; color:#c0392b;
       border-radius:7px; padding:5px 8px; font:700 10px 'DM Sans';
       cursor:pointer; white-space:nowrap; margin-left:4px;
@@ -331,20 +515,54 @@
 
     <!-- ════ DASHBOARD ════ -->
     <div class="page active" id="page-dashboard">
-      <!-- Today's applied count -->
-      <div class="kpi-strip">
-        <div class="kpi">
-          <div class="kpi-icon" style="background:var(--peach)">✓</div>
-          <div><strong id="kpi-applied">0</strong><span>Applied today</span></div>
-        </div>
+      <div class="workspace-intro">
+        <div class="workspace-eyebrow"><span class="live-mark"></span> AUTOMATION CONTROL</div>
+        <h2>Apply with intention.</h2>
+        <p>Only matching jobs are attempted. Unconfirmed applications stay out of your applied count.</p>
       </div>
 
-      <!-- Auto-apply card -->
-      <div class="aa-card-header">
-        <h4>Auto-Apply</h4>
-        <button class="aa-stop-all" id="aa-stop-all">◼ Stop all</button>
+      <div class="kpi-strip" aria-label="Today's application progress">
+        <div class="kpi-main"><span class="kpi-icon">✓</span><div><strong id="kpi-applied">0</strong><span>confirmed today</span></div></div>
+        <div class="kpi-goal"><span><b id="kpi-remaining">50</b> left</span><span>Daily limit <b id="kpi-cap">50</b></span></div>
+        <div class="kpi-track"><span id="kpi-progress"></span></div>
       </div>
-      <div id="aa-portals"></div>
+
+      <section class="aa-setup-card" aria-labelledby="aa-setup-heading">
+        <div class="aa-section-heading"><span class="aa-step">01</span><div><h3 id="aa-setup-heading">Choose your profile</h3><p>The résumé, skills and preferences used for every selected portal.</p></div></div>
+        <div class="aa-options"><label for="aa-profile">JOB PROFILE</label><select id="aa-profile" aria-label="Job profile"></select></div>
+        <div id="aa-profile-summary" class="aa-profile-summary">Loading profile…</div>
+        <button class="aa-edit-profile" id="aa-edit-profile" type="button">Edit profile &amp; portal credentials ↗</button>
+        <div class="aa-guardrails"><span id="aa-threshold">Minimum match · —</span><span id="aa-avoid-count">Avoided companies · —</span></div>
+      </section>
+
+      <section class="aa-run-card" aria-labelledby="aa-run-heading">
+        <div class="aa-section-heading"><span class="aa-step">02</span><div><h3 id="aa-run-heading">Select job portals</h3><p>Start checked portals together, or control each one below. Running portals do not count as applications until submission is confirmed.</p></div></div>
+        <div class="aa-portal-toolbar"><label class="aa-select-all"><input id="aa-select-all" type="checkbox" checked> Select all</label><span id="aa-selected-count">0 selected</span></div>
+        <div class="aa-action-bar"><div class="aa-action-status"><span class="live-mark"></span><span id="aa-active-count">0 portals running</span></div><div class="aa-global-actions"><button class="aa-start-all" id="aa-start-all">▶ Start selected</button><button class="aa-stop-all" id="aa-stop-all">◼ Stop all</button></div></div>
+        <div id="aa-portals"></div>
+      </section>
+
+      <section class="aa-discover-card" aria-labelledby="aa-discover-heading">
+        <div class="aa-section-heading"><span class="aa-step">03</span><div><h3 id="aa-discover-heading">Discover beyond portals</h3><p>Google helps find jobs; it cannot apply from search results. Open a supported portal listing or paste its direct URL below to check and apply.</p></div></div>
+        <button class="aa-discover-btn" id="aa-google-search" type="button">Search Google Jobs ↗</button>
+        <button class="aa-discover-btn" id="aa-more-boards" type="button">Explore more job boards ↗</button>
+        <p class="aa-discover-note">Additional boards are discovery-only for now. Review and apply on their sites manually; they are not counted as submitted.</p>
+        <p class="aa-discover-note">Opening Google Search shares your selected role, top skills, city, and visa preference in the search query.</p>
+        <label class="aa-discover-label" for="aa-google-job-url">JOB LISTING URL</label>
+        <div class="aa-discover-input"><input id="aa-google-job-url" type="url" placeholder="Paste a Naukri, Indeed, LinkedIn… link" /><button id="aa-apply-job-url" type="button">Check &amp; apply</button></div>
+        <p class="aa-discover-note">Supported portal listings only. Employer sites requiring sign-in or manual steps stay unconfirmed.</p>
+        <details class="aa-manual-tracker" style="margin-top:10px;border-top:1px solid #293a30;padding-top:10px">
+          <summary style="cursor:pointer;color:#c3dcc9;font-size:11px;font-weight:700">Track a Google Jobs listing or walk-in</summary>
+          <p class="aa-discover-note">Save a listing you found on Google Jobs, or keep walk-in opportunities in their own tracker.</p>
+          <label class="aa-discover-label" for="manual-track-type">TRACK AS</label>
+          <select id="manual-track-type" style="width:100%;margin:4px 0 8px"><option value="google_jobs">Google Jobs listing</option><option value="walk_in">Walk-in opportunity</option></select>
+          <input id="manual-track-title" type="text" placeholder="Job title" style="width:100%;margin:3px 0;padding:8px">
+          <input id="manual-track-company" type="text" placeholder="Company or organizer" style="width:100%;margin:3px 0;padding:8px">
+          <input id="manual-track-location" type="text" placeholder="Location / venue" style="width:100%;margin:3px 0;padding:8px">
+          <input id="manual-track-url" type="url" placeholder="Job listing or event URL (optional)" style="width:100%;margin:3px 0;padding:8px">
+          <button class="aa-discover-btn" id="manual-track-save" type="button">Add to tracking</button>
+        </details>
+      </section>
 
     </div>
 
@@ -364,6 +582,7 @@
         <span id="app-total" style="font-size:10px;color:var(--muted)">0 total</span>
       </div>
       <div class="kanban" id="kanban-board"></div>
+      <section style="margin-top:16px"><div class="section-row"><h4>Walk-in tracker</h4><span id="walkin-total" style="font-size:10px;color:var(--muted)">0 total</span></div><div id="walkin-board"></div></section>
     </div>
 
     <!-- ════ RÉSUMÉ ════ -->
@@ -380,7 +599,7 @@
             <div id="resume-stored-meta" style="font-size:10px;color:var(--muted);margin-top:2px"></div>
           </div>
           <div style="display:flex;gap:5px">
-            <a id="resume-preview-btn" href="#" target="_blank" style="font:700 10px 'DM Sans';background:#e8f7d0;color:#3a7030;padding:5px 8px;border-radius:6px;text-decoration:none">👁 Preview</a>
+            <a id="resume-preview-btn" href="#" target="_blank" style="font:700 10px 'DM Sans';background:#dff2fb;color:#315a70;padding:5px 8px;border-radius:6px;text-decoration:none">👁 Preview</a>
             <a id="resume-download-btn" href="#" style="font:700 10px 'DM Sans';background:var(--ink);color:#fff;padding:5px 8px;border-radius:6px;text-decoration:none">↓ Download</a>
           </div>
         </div>
@@ -403,18 +622,39 @@
 
       <div class="prof-card" style="margin-bottom:10px">
         <div class="prof-section-title">Personal</div>
-        <div class="prof-field">
-          <label>Full name</label>
-          <input type="text" id="prof-name" placeholder="e.g. Aswin S." />
+        <div class="prof-two-col">
+          <div class="prof-field">
+            <label>Full name</label>
+            <input type="text" id="prof-name" placeholder="e.g. Aswin S." />
+          </div>
+          <div class="prof-field">
+            <label>Phone</label>
+            <input type="tel" id="prof-phone" placeholder="e.g. +91 9876543210" />
+          </div>
         </div>
       </div>
 
       <div class="prof-card" style="margin-bottom:10px">
         <div class="prof-section-title">Job Target</div>
         <div class="prof-field">
+          <label>Search country</label>
+          <select id="prof-country"><option>India</option><option>UAE</option><option>Saudi Arabia</option><option>Qatar</option><option>Kuwait</option><option>Oman</option><option>Bahrain</option></select>
+          <small>One country per profile. Changing country clears preferred cities.</small>
+        </div>
+        <div class="prof-field">
           <label>Target role</label>
           <input type="text" id="prof-role" placeholder="e.g. Backend Engineer" />
         </div>
+        <div class="prof-two-col" style="margin-bottom:10px">
+          <div class="prof-field"><label>Experience (yrs)</label><input type="number" min="0" id="prof-exp" placeholder="e.g. 3" /></div>
+          <div class="prof-field"><label>Min / Max LPA</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:4px"><input type="number" min="0" step="0.5" id="prof-salmin" placeholder="Min" /><input type="number" min="0" step="0.5" id="prof-salmax" placeholder="Max" /></div></div>
+        </div>
+        <div class="prof-field">
+          <label>Apply only to jobs posted</label>
+          <select id="prof-posted-within"><option value="0">Any time</option><option value="-1">Today</option><option value="3">Within the last 3 days</option><option value="7">Within the last 7 days</option><option value="14">Within the last 14 days</option><option value="30">Within the last 30 days</option></select>
+          <small>Older jobs and jobs with no verifiable posting date are skipped when a limit is selected.</small>
+        </div>
+        <label class="toggle-label" style="margin-bottom:10px"><input type="checkbox" id="prof-visa" /> Require visa sponsorship for overseas jobs</label>
         <div class="prof-field">
           <label>Skills <span style="font-weight:400;text-transform:none;font-size:9px">(Enter / comma to add)</span></label>
           <div class="chip-row" id="skills-chips"></div>
@@ -422,7 +662,7 @@
           <datalist id="skills-dl"></datalist>
         </div>
         <div class="prof-field">
-          <label>Cities</label>
+          <label>Preferred cities</label>
           <div class="chip-row" id="cities-chips"></div>
           <input type="text" class="chip-text-input" id="cities-input" placeholder="Type city + Enter" list="cities-dl" />
           <datalist id="cities-dl"></datalist>
@@ -436,9 +676,15 @@
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
           Enable auto-apply
         </label>
+        <label class="toggle-label" style="margin-bottom:10px"><input type="checkbox" id="prof-linkedin-connect" /> Prepare LinkedIn connection notes (manual send)</label>
         <div class="prof-two-col">
-          <div class="prof-field"><label>Daily cap</label><input type="number" id="prof-dailycap" placeholder="50" /></div>
+          <div class="prof-field"><label>Daily cap (all portals)</label><input type="number" id="prof-dailycap" min="1" max="100" placeholder="50" /></div>
           <div class="prof-field"><label>Min match %</label><input type="number" id="prof-minmatch" placeholder="75" /></div>
+        </div>
+        <div class="prof-field" style="margin-top:10px">
+          <label>Companies to avoid</label>
+          <div class="chip-row" id="avoid-companies-chips"></div>
+          <input type="text" class="chip-text-input" id="avoid-companies-input" placeholder="Type company name + Enter" style="height:28px;margin-top:5px" />
         </div>
       </div>
 

@@ -1,0 +1,93 @@
+<div class="signals-header">
+  <div>
+    <p class="overline">CAREER SIGNALS</p>
+    <h1>Walk-ins &amp; people</h1>
+    <p>Follow up on real opportunities and keep your own career contacts in one place.</p>
+  </div>
+  <button type="button" class="signals-refresh" (click)="load()" [disabled]="loading()">{{ loading() ? 'Loading…' : '↻ Refresh' }}</button>
+</div>
+
+<div class="signals-tabs" role="tablist" aria-label="Career signals sections">
+  <button type="button" role="tab" [attr.aria-selected]="tab() === 'walkins'" [class.active]="tab() === 'walkins'" (click)="tab.set('walkins')">Walk-ins <span>{{ walkIns().length }}</span></button>
+  <button type="button" role="tab" [attr.aria-selected]="tab() === 'people'" [class.active]="tab() === 'people'" (click)="tab.set('people')">People <span>{{ recruiters().length + contacts().length }}</span></button>
+</div>
+
+@if (error()) { <div class="signals-error" role="alert">{{ error() }}</div> }
+
+@if (tab() === 'walkins') {
+  <section class="signals-panel" role="tabpanel">
+    <div class="signals-panel-head">
+      <div><h2>Walk-in leads</h2><p>Only recorded jobs explicitly mentioning a walk-in or open interview and meeting your current {{ threshold() }}% match threshold appear here.</p></div>
+      <div class="signals-panel-tools">
+        <a [href]="walkInSearchUrl" target="_blank" rel="noopener noreferrer">Search new walk-ins ↗</a>
+        <label class="signals-toggle"><input type="checkbox" [checked]="showDismissed()" (change)="showDismissed.set(!showDismissed())" /> Show dismissed</label>
+      </div>
+    </div>
+    @if (loading()) { <p class="signals-empty">Loading recorded jobs…</p> }
+    @else if (!visibleWalkIns().length) {
+      <p class="signals-empty">No matching walk-in leads in your recorded jobs yet. Dates and venues are never guessed from incomplete listings.</p>
+    }
+    @for (item of visibleWalkIns(); track item.jobId) {
+      <article class="signals-lead">
+        <div class="signals-lead-top">
+          <div>
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.company || 'Company not recorded' }} · {{ item.location || 'Location not recorded' }} · {{ item.portal }}</p>
+          </div>
+          <span class="signals-match">{{ item.matchScore }}% match</span>
+        </div>
+        <p class="signals-caution">Confirm the date, time, venue, and eligibility on the original listing before travelling.</p>
+        <div class="signals-fields">
+          <label>Confirmed date <input type="date" [(ngModel)]="item.dateInput" /></label>
+          <label>Confirmed venue <input type="text" [(ngModel)]="item.venueInput" maxlength="300" placeholder="Enter the venue from the listing" /></label>
+        </div>
+        <div class="signals-actions">
+          <button type="button" class="signals-primary" [disabled]="savingJob() === item.jobId" (click)="savePlan(item)">{{ savingJob() === item.jobId ? 'Saving…' : item.dateInput ? 'Save: I’m going' : 'Save: interested' }}</button>
+          @if (item.plan?.status === 'dismissed') {
+            <button type="button" class="signals-secondary" (click)="updatePlan(item, 'interested')">Restore</button>
+          } @else {
+            <button type="button" class="signals-secondary" (click)="updatePlan(item, 'dismissed')">Not for me</button>
+          }
+          @if (item.url) { <a [href]="item.url" target="_blank" rel="noopener noreferrer">Original listing ↗</a> }
+          @if (item.plan?.status === 'going' && item.plan?.date) {
+            <a [href]="calendarUrl(item)" target="_blank" rel="noopener noreferrer">Add all-day reminder ↗</a>
+          }
+        </div>
+      </article>
+    }
+  </section>
+} @else {
+  <section class="signals-panel" role="tabpanel">
+    <div class="signals-panel-head"><div><h2>People</h2><p>Recruiter addresses below come from your own recorded applications. They are not verified as active, and CareerPilot does not message anyone automatically.</p></div></div>
+    <div class="signals-people-grid">
+      <div>
+        <h3>Recruiter addresses from applications</h3>
+        @if (!recruiters().length) { <p class="signals-empty">No recruiter email addresses captured from your applications yet.</p> }
+        @for (person of recruiters(); track person.email) {
+          <div class="signals-person"><strong>{{ person.email }}</strong><small>{{ person.company || 'Company unknown' }} · {{ person.jobTitle || 'Job not recorded' }}</small></div>
+        }
+        <h3>My recruiter contacts</h3>
+        @if (!manualRecruiters().length) { <p class="signals-empty">No recruiter contacts added by you yet.</p> }
+        @for (person of manualRecruiters(); track person._id) {
+          <div class="signals-person"><strong>{{ person.name || person.email }}</strong><small>{{ person.company || 'Company not set' }} · {{ person.email || 'No email' }}</small>@if (person.linkedInUrl) { <a [href]="person.linkedInUrl" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a> }<button type="button" (click)="deleteContact(person)">Remove</button></div>
+        }
+        <h3>My referral contacts</h3>
+        @if (!referrals().length) { <p class="signals-empty">No referrals recorded yet. Add people who have agreed to help; no requests are sent from here.</p> }
+        @for (person of referrals(); track person._id) {
+          <div class="signals-person"><strong>{{ person.name || person.email }}</strong><small>{{ person.company || 'Company not set' }} · {{ person.email || 'No email' }}</small>@if (person.linkedInUrl) { <a [href]="person.linkedInUrl" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a> }@if (person.notes) { <small>{{ person.notes }}</small> }<button type="button" (click)="deleteContact(person)">Remove</button></div>
+        }
+      </div>
+      <form class="signals-contact-form" (ngSubmit)="addContact()">
+        <h3>Add a private contact</h3>
+        <label>Type <select name="contactType" [(ngModel)]="contactType"><option value="referral">Referral</option><option value="recruiter">Recruiter</option></select></label>
+        <label>Name <input name="contactName" [(ngModel)]="contactName" maxlength="120" placeholder="Name" /></label>
+        <label>Company <input name="contactCompany" [(ngModel)]="contactCompany" maxlength="120" placeholder="Company" /></label>
+        <label>Email <input name="contactEmail" type="email" [(ngModel)]="contactEmail" maxlength="254" placeholder="Optional if name is entered" /></label>
+        <label>LinkedIn profile <input name="contactLinkedIn" type="url" [(ngModel)]="contactLinkedIn" placeholder="https://linkedin.com/in/…" /></label>
+        <label>Notes <textarea name="contactNotes" [(ngModel)]="contactNotes" maxlength="1000" rows="3" placeholder="How you know them or next follow-up"></textarea></label>
+        <button type="submit" class="signals-primary" [disabled]="savingContact()">{{ savingContact() ? 'Saving…' : 'Save contact' }}</button>
+        <small>Saved in CareerPilot only. No connection request or email is sent.</small>
+      </form>
+    </div>
+  </section>
+}

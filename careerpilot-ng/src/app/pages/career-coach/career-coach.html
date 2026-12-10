@@ -1,0 +1,92 @@
+<section class="coach-page">
+  <header class="coach-header">
+    <div>
+      <p class="overline">CAREER COACH</p>
+      <h1>Turn your applications into a plan</h1>
+      <p class="coach-subtitle">Use local Ollama without a key, or bring your own OpenAI or Gemini API key.</p>
+    </div>
+    <span class="coach-badge">You choose what to share</span>
+  </header>
+
+  <section class="coach-hero">
+    <div class="coach-hero-icon">✧</div>
+    <div>
+      <h2>Get a focused job-search review</h2>
+      <p>When you click Send, your browser sends the current question, active profile, and up to 40 recent application records to your chosen provider. Local Ollama processes the request on this computer. Contact details, résumé text, and earlier chat turns are excluded.</p>
+    </div>
+  </section>
+
+  @if (loading()) {
+    <div class="coach-card coach-loading">Loading your application history…</div>
+  } @else {
+    <section class="coach-stats" aria-label="Application summary">
+      <article><strong>{{ stats().total }}</strong><span>Tracked</span></article>
+      <article><strong>{{ stats().confirmed }}</strong><span>Confirmed</span></article>
+      <article><strong>{{ stats().interviews }}</strong><span>Interviews</span></article>
+      <article><strong>{{ stats().external }}</strong><span>External steps</span></article>
+      <article><strong>{{ stats().skipped }}</strong><span>Skipped</span></article>
+      <article><strong>{{ stats().averageMatch ? stats().averageMatch + '%' : '—' }}</strong><span>Average match</span></article>
+    </section>
+
+    <section class="coach-card coach-context">
+      <div class="coach-card-heading">
+        <div><p class="overline">PROFILE USED</p><h2>{{ profile()?.label || profile()?.role || 'No profile selected' }}</h2></div>
+        <a routerLink="/profile">Edit profile ↗</a>
+      </div>
+      @if (profile(); as p) {
+        <div class="coach-chips">
+          @if (p.role) { <span>{{ p.role }}</span> }
+          <span>{{ p.targetCountry || 'India' }}</span>
+          @for (city of (p.cities.length ? p.cities : (user()?.cities || [])); track city) { <span>{{ city }}</span> }
+          @for (skill of (p.skills.length ? p.skills : (user()?.skills || [])).slice(0, 8); track skill) { <span>{{ skill }}</span> }
+        </div>
+      } @else {
+        <p class="coach-muted">Set up a job profile to include your target role and skills in the coaching prompt.</p>
+      }
+      <p class="coach-data-note">Based on {{ stats().total }} tracked records · Includes up to {{ recentApps().length }} recent entries</p>
+    </section>
+
+    <section class="coach-card coach-question-card">
+      <label for="coach-question">WHAT WOULD YOU LIKE HELP WITH?</label>
+      <textarea id="coach-question" rows="3" [(ngModel)]="question" placeholder="For example: Which roles should I focus on, and what should I improve first?"></textarea>
+      <div class="coach-actions">
+        <select id="coach-page-provider" name="coachPageProvider" [(ngModel)]="provider" (ngModelChange)="providerChanged()" aria-label="Choose AI provider">
+          <option value="">Choose a provider…</option>
+          <option value="chatgpt">OpenAI API (GPT models)</option>
+          <option value="gemini">Gemini API</option>
+          <option value="ollama">Ollama local (no key)</option>
+        </select>
+        <button type="button" class="coach-primary" [disabled]="busy() || !question.trim()" (click)="sendQuestion()">{{ busy() ? 'Sending…' : 'Send question' }}</button>
+      </div>
+      @if (provider && provider !== 'ollama') {
+        <div class="coach-key-settings">
+          <label for="coach-provider-key">YOUR {{ provider === 'gemini' ? 'GEMINI' : 'OPENAI' }} API KEY</label>
+          <div class="coach-key-entry">
+            <input id="coach-provider-key" type="password" name="coachPageApiKey" [(ngModel)]="providerKey" autocomplete="off" [placeholder]="provider === 'gemini' ? 'Paste your Gemini API key' : 'Paste your OpenAI API key'" />
+            <button type="button" class="coach-secondary" (click)="saveProviderKey()">Keep key in this tab</button>
+            @if (providerHasKey()) { <button type="button" class="coach-secondary" (click)="forgetProviderKey()">Forget key</button> }
+          </div>
+          <p>{{ providerHasKey() ? 'A key is kept only in this browser tab session.' : 'Your own key goes directly from this browser to the selected provider. CareerPilot’s server does not receive or store it.' }}</p>
+          <div class="coach-key-links">
+            @if (provider === 'gemini') { <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a Gemini API key ↗</a> }
+            @else { <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Get an OpenAI API key ↗</a> }
+          </div>
+        </div>
+      }
+      @if (provider === 'ollama') {
+        <p class="coach-manual-note">Local model: qwen3:0.6b. The browser sends the prompt to Ollama at 127.0.0.1:11434; no API key is needed. Keep the Docker container running on this computer.</p>
+      }
+      @if (notice()) { <p class="coach-manual-note" aria-live="polite">{{ notice() }}</p> }
+      <p class="coach-manual-note">Only the current question and the previewed profile/tracker summary go to the provider after you click Send. No contact details, résumé text, or earlier chat turns are included.</p>
+      @if (reply()) {
+        <div class="coach-answer" aria-live="polite"><strong>Career Coach</strong><p>{{ reply() }}</p></div>
+      }
+    </section>
+
+    <details class="coach-card coach-preview">
+      <summary>Review the exact question and application data that will be sent</summary>
+      <p>Includes role, locations, skills, experience, and up to 40 recent records with job, company, location, portal, status, match score, skip reason, and missing skills. When you click Send, the preview goes to your selected provider; with local Ollama, it stays on this computer.</p>
+      <textarea readonly rows="15" [value]="promptText()" aria-label="Career Coach prompt preview"></textarea>
+    </details>
+  }
+</section>

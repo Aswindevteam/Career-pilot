@@ -1,0 +1,45 @@
+<div class="coach-float" [class.coach-float-open]="open()">
+  @if (open()) {
+    <section class="coach-chat" aria-label="Career Coach chat">
+      <header class="coach-chat-head">
+        <span class="coach-avatar">✧</span>
+        <div><strong>Career Coach</strong><small>Sent directly from your browser when you click Send</small></div>
+        <button type="button" class="coach-close" aria-label="Close Career Coach" (click)="open.set(false)">×</button>
+      </header>
+      <div class="coach-chat-note">
+        OpenAI/Gemini keys stay in this browser tab session. With local Ollama, the question and tracker summary are sent to Ollama on this computer without an API key. Contact details, résumé text, and earlier chat messages are excluded.
+      </div>
+      <div class="coach-messages" aria-live="polite">
+        @for (message of messages(); track $index) {
+          <div class="coach-message" [class.coach-user-message]="message.role === 'user'">{{ message.text }}</div>
+        }
+        @if (busy()) { <div class="coach-message">Waiting for {{ provider === 'ollama' ? 'local Ollama' : provider === 'gemini' ? 'Gemini' : 'OpenAI' }}…</div> }
+      </div>
+      <label class="coach-provider-label" for="coach-provider">AI PROVIDER</label>
+      <select id="coach-provider" name="coachProvider" [(ngModel)]="provider" (ngModelChange)="providerChanged()" aria-label="Choose AI provider">
+        <option value="">Choose a provider…</option>
+        <option value="chatgpt">OpenAI API (GPT models)</option>
+        <option value="gemini">Gemini API</option>
+        <option value="ollama">Ollama local (no key)</option>
+      </select>
+      @if (provider && provider !== 'ollama') {
+        <div class="coach-key-row">
+          <input type="password" name="coachApiKey" [(ngModel)]="providerKey" autocomplete="off" [placeholder]="provider === 'gemini' ? 'Your Gemini API key' : 'Your OpenAI API key'" [attr.aria-label]="provider === 'gemini' ? 'Gemini API key' : 'OpenAI API key'" />
+          <button type="button" (click)="saveProviderKey()">Keep key</button>
+          @if (providerHasKey()) { <button type="button" class="coach-forget-key" (click)="forgetProviderKey()">Forget</button> }
+        </div>
+        <small class="coach-key-status">{{ providerHasKey() ? 'A key is kept for this tab session.' : 'Enter your own API key. It is not sent to the CareerPilot server.' }}</small>
+      }
+      @if (provider === 'ollama') { <small class="coach-key-status">Local qwen3:0.6b model; no API key needed. Keep Docker Ollama running on this computer.</small> }
+      @if (notice()) { <div class="coach-notice" aria-live="polite">{{ notice() }}</div> }
+      <form class="coach-compose" (ngSubmit)="sendQuestion()">
+        <textarea name="coachQuestion" [(ngModel)]="draft" rows="2" maxlength="1500" placeholder="Ask about your job search…" aria-label="Ask Career Coach" (keydown.enter)="$event.preventDefault(); sendQuestion()"></textarea>
+        <button type="submit" [disabled]="!draft.trim() || busy()">{{ busy() ? 'Sending…' : 'Send' }}</button>
+      </form>
+      <a class="coach-more" routerLink="/career-coach" (click)="open.set(false)">View full application review →</a>
+    </section>
+  }
+  <button type="button" class="coach-launcher" [attr.aria-expanded]="open()" (click)="open.update(value => !value)">
+    <span aria-hidden="true">✧</span><span>{{ open() ? 'Close coach' : 'Career Coach' }}</span>
+  </button>
+</div>

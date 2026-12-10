@@ -13,7 +13,7 @@
     @if (!users().length) { <p style="color:var(--muted);font-size:12px">No users yet.</p> }
     @for (u of users(); track u._id) {
       <div class="admin-row">
-        <span>{{ u.name || u.email }} <span style="color:var(--muted);font-size:11px">({{ u.email }})</span> @if (u.isAdmin) { <b style="color:#638e71;font-size:10px">admin</b> }</span>
+        <span>{{ u.name || u.email }} <span style="color:var(--muted);font-size:11px">({{ u.email }})</span> @if (u.isAdmin) { <b style="color:#7564c7;font-size:10px">admin</b> }</span>
         <button (click)="deleteUser(u._id)">Delete</button>
       </div>
     }

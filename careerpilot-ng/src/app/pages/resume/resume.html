@@ -29,7 +29,7 @@
       {{ resumeFile?.storedName ? 'Replace with a new file, or' : 'Drop PDF / TXT here, or' }}
       <span class="resume-browse" (click)="$event.stopPropagation(); fileInput.click()">browse</span>
     </p>
-    <p class="resume-drop-hint" [style.color]="status().startsWith('✓') ? '#638e71' : ''">
+    <p class="resume-drop-hint" [style.color]="status().startsWith('✓') ? '#7564c7' : ''">
       {{ status() || 'PDF or plain text · max 5 MB' }}
     </p>
   </div>

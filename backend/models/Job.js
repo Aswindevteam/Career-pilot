@@ -3,9 +3,10 @@ const JobSchema = new mongoose.Schema({
   title: String,
   company: String,
   location: String,
-  portal: { type: String, enum: ['naukri','shine','linkedin','indeed','hirist','company','other'] },
+  portal: { type: String, enum: ['naukri','shine','linkedin','indeed','hirist','foundit','workable','company','other'] },
   url: String,
-  applicationRoute: { type: String, enum: ['portal','external','unknown'], default: 'unknown' },
+  identityKey: String,
+  applicationRoute: { type: String, enum: ['portal','external','email','unknown'], default: 'unknown' },
   externalApplyUrl: String,
   description: String,
   skills: [String],
@@ -13,4 +14,5 @@ const JobSchema = new mongoose.Schema({
   matchScore: Number,
   source: String
 }, { timestamps: true });
+JobSchema.index({ portal: 1, identityKey: 1 }, { unique: true, partialFilterExpression: { identityKey: { $type: 'string' } } });
 module.exports = mongoose.model('Job', JobSchema);

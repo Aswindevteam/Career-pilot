@@ -7,20 +7,73 @@
   <div class="application-grid-toolbar">
     <label class="grid-search"><span>⌕</span><input [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search job, company, portal..." /></label>
     <div class="grid-controls">
-      <label>PORTAL<select [ngModel]="portal()" (ngModelChange)="portal.set($event)"><option value="all">All portals</option><option value="shine">Shine</option><option value="naukri">Naukri</option><option value="indeed">Indeed</option><option value="linkedin">LinkedIn</option><option value="hirist">Hirist</option></select></label>
-      <label>STATUS<select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All statuses</option><option value="applied">Applied</option><option value="skipped">Skipped</option><option value="needs_external_apply">Needs external apply</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="saved">Saved</option><option value="rejected">Rejected</option></select></label>
-      <button class="grid-refresh" (click)="status.set('all'); portal.set('all'); search.set('')" title="Reset filters">↻</button>
+      <label>PORTAL<select [ngModel]="portal()" (ngModelChange)="portal.set($event)"><option value="all">All portals</option><option value="shine">Shine</option><option value="naukri">Naukri</option><option value="indeed">Indeed</option><option value="linkedin">LinkedIn</option><option value="hirist">Hirist</option><option value="foundit">Foundit</option></select></label>
+      <label>STATUS<select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All statuses</option><option value="applied">Applied</option><option value="skipped">Skipped</option><option value="needs_external_apply">Needs external apply</option><option value="email_draft">Email prepared / Gmail draft</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="saved">Saved</option><option value="rejected">Rejected</option></select></label>
+      <label>FROM DATE<input type="date" [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event)" [attr.max]="toDate() || null" /></label>
+      <label>TO DATE<input type="date" [ngModel]="toDate()" (ngModelChange)="toDate.set($event)" [attr.min]="fromDate() || null" /></label>
+      <button class="grid-refresh" (click)="status.set('all'); portal.set('all'); search.set(''); fromDate.set(''); toDate.set('')" title="Reset filters" aria-label="Reset filters">↻</button>
     </div>
   </div>
-  <div class="grid-loaded">Loaded {{ rows().length }} of {{ apps().length }} applications</div>
+  <div class="grid-loaded">
+    <span>Loaded {{ rows().length }} of {{ apps().length }} applications</span>
+    @if (selectedIds().length) {
+      <button type="button" class="grid-delete" [disabled]="deleting()" (click)="deleteSelected()">{{ deleting() ? 'Deleting…' : 'Delete selected (' + selectedIds().length + ')' }}</button>
+    }
+  </div>
 
 
 @if (loading()) {
   <div class="empty-card">Loading…</div>
 } @else {
   <div class="ag-theme-quartz careerpilot-grid">
-    <ag-grid-angular (rowDoubleClicked)="openJob($event.data)" [rowData]="rows()" [columnDefs]="columnDefs" [defaultColDef]="defaultColDef" [theme]="'legacy'" [pagination]="true" [paginationPageSize]="10" [paginationPageSizeSelector]="pageSizeSelector" [animateRows]="true" [rowHeight]="42" [headerHeight]="42" [floatingFiltersHeight]="34" [suppressContextMenu]="false" style="width:100%;height:560px"></ag-grid-angular>
+    <ag-grid-angular (rowDoubleClicked)="openJob($event.data, $event.event)" (selectionChanged)="onSelectionChanged($event)" [rowData]="rows()" [columnDefs]="columnDefs" [defaultColDef]="defaultColDef" [rowSelection]="rowSelection" [selectionColumnDef]="selectionColumnDef" [getRowId]="getRowId" [theme]="'legacy'" [pagination]="true" [paginationPageSize]="10" [paginationPageSizeSelector]="pageSizeSelector" [animateRows]="true" [rowHeight]="42" [headerHeight]="42" [floatingFiltersHeight]="34" [suppressContextMenu]="false" style="width:100%;height:560px"></ag-grid-angular>
   </div>
 }
 
 </div>
+
+@if (selectedDescription(); as job) {
+  <div class="description-modal-backdrop" (click)="closeDescription()">
+    <section class="description-modal" role="dialog" aria-modal="true" aria-label="Job description" (click)="$event.stopPropagation()">
+      <div class="description-modal-header"><h3>{{ job.title }}</h3><button type="button" (click)="closeDescription()" aria-label="Close description">×</button></div>
+      <div class="description-modal-body">{{ job.description }}</div>
+    </section>
+  </div>
+}
+
+@if (selectedEmail(); as email) {
+  <div class="description-modal-backdrop" (click)="selectedEmail.set(null)">
+    <section class="description-modal" role="dialog" aria-modal="true" aria-label="Prepared email" (click)="$event.stopPropagation()">
+      <div class="description-modal-header"><h3>{{ email.saved ? 'Saved in Gmail Drafts — not sent' : 'Prepared email — not yet in Gmail' }}</h3><button type="button" (click)="selectedEmail.set(null)" aria-label="Close email">×</button></div>
+      <div class="description-modal-body">
+        <p><strong>To:</strong> {{ email.to }}</p>
+        <p><strong>Subject:</strong> {{ email.subject }}</p>
+        <pre style="white-space:pre-wrap;font:inherit">{{ email.body }}</pre>
+        @if (email.saved) {
+          <p>This email is in your Gmail Drafts folder (with your profile résumé attached if uploaded). Nothing was sent.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+            <a class="primary" [href]="email.gmailComposeUrl" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open in Gmail</a>
+            <a class="outline" [href]="email.mailto" style="text-decoration:none">Open in Email App</a>
+          </div>
+        } @else {
+          @if (gmailStatus()?.connected) {
+            <p>Save directly to Gmail Drafts (auto-attaches your selected profile résumé), or open in Gmail / your email app.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="primary" [disabled]="savingGmailDraft()" (click)="saveGmailDraft()">{{ savingGmailDraft() ? 'Saving…' : 'Save to Gmail Drafts' }}</button>
+              <a class="outline" [href]="email.gmailComposeUrl" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open in Gmail</a>
+              <a class="outline" [href]="email.mailto" style="text-decoration:none">Open in Email App</a>
+              <a class="outline" [href]="email.resumeUrl" style="text-decoration:none">Download résumé</a>
+            </div>
+          } @else {
+            <p>Browser links can't attach local files directly — download your selected profile résumé below to attach in Gmail, or configure Gmail OAuth for automatic draft attachments.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+              <a class="primary" [href]="email.gmailComposeUrl" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open in Gmail</a>
+              <a class="outline" [href]="email.resumeUrl" style="text-decoration:none">Download résumé</a>
+              <a class="outline" [href]="email.mailto" style="text-decoration:none">Open in Email App</a>
+            </div>
+          }
+        }
+      </div>
+    </section>
+  </div>
+}

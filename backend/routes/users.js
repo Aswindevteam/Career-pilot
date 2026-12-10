@@ -3,9 +3,57 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const multer = require('multer');
 const pdfParse = require('pdf-parse');
+const { resolveResumeFile } = require('../services/resumeResolver');
 const router = express.Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+const KNOWN_SKILLS = [
+  'JavaScript','TypeScript','JS','TS','RxJS','HTML','CSS','React','Angular','Vue','Node.js','Express',
+  'Python','Django','Flask','Java','Spring','Spring Boot','C#','.NET','Go','Rust','PHP','Laravel','Ruby','Rails',
+  'SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Linux',
+  'Tailwind','Bootstrap','Redux','GraphQL','REST','Microservices','Kafka','RabbitMQ','Jenkins','CI/CD',
+  'Terraform','Machine Learning','TensorFlow','PyTorch','Pandas','NumPy','Figma'
+];
+const INDIAN_CITIES = [
+  'Bangalore','Bengaluru','Chennai','Mumbai','Delhi','Hyderabad','Pune','Kolkata','Ahmedabad',
+  'Jaipur','Lucknow','Chandigarh','Indore','Bhopal','Nagpur','Coimbatore','Kochi','Mysore',
+  'Surat','Vadodara','Noida','Gurgaon','Gurugram'
+];
+const ROLE_WORDS = [
+  'developer','engineer','designer','analyst','manager','architect','consultant','specialist',
+  'lead','intern','scientist','devops','sre','qa','tester','product','frontend','backend','fullstack','full stack','mobile'
+];
+
+function extractResumeFields(text) {
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let name = '';
+  for (const l of lines) {
+    if (l.length < 60 && !/[@\d{3,}|http]/.test(l) && /^[A-Z][a-zA-Z .'-]{2,}$/.test(l)) { name = l; break; }
+  }
+  const emailMatch = text.match(/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/);
+  const phoneMatch = text.match(/(?:\+91[\s\-]?)?[6-9]\d{9}\b|\+?\d[\d\s\-().]{8,15}\d/);
+  const role = lines.find(l => l.length < 80 && ROLE_WORDS.some(w => l.toLowerCase().includes(w))) || '';
+  const lower = text.toLowerCase();
+  const skills = KNOWN_SKILLS.filter(s => lower.includes(s.toLowerCase()));
+  const cities = INDIAN_CITIES.filter(c => lower.includes(c.toLowerCase()));
+  const expMatch = text.match(/\b(\d{1,2})\+?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b/i)
+    || text.match(/\bexperience\s*[:\-]?\s*(\d{1,2})\+?\s*(?:years?|yrs?)\b/i);
+  const experienceYears = expMatch ? Number(expMatch[1]) : 0;
+  return {
+    name,
+    email: emailMatch ? emailMatch[0] : '',
+    phone: phoneMatch ? phoneMatch[0].replace(/\s+/g, ' ').trim() : '',
+    role: role.replace(/^[-•*]\s*/, ''),
+    skills,
+    cities,
+    experienceYears
+  };
+}
+
+function normalizeQuestion(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
 
 // Parse resume and extract structured fields (no auth required — also used at registration)
 router.post('/parse-resume', upload.single('resume'), async (req, res) => {
@@ -18,38 +66,8 @@ router.post('/parse-resume', upload.single('resume'), async (req, res) => {
     } else {
       text = req.file.buffer.toString('utf8');
     }
-
-    // --- simple regex-based extractor ---
-    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-
-    // Name: first non-empty line that looks like a name (no @, no digits run, short)
-    let name = '';
-    for (const l of lines) {
-      if (l.length < 60 && !/[@\d{3,}|http]/.test(l) && /^[A-Z][a-zA-Z .'-]{2,}$/.test(l)) { name = l; break; }
-    }
-
-    // Email
-    const emailMatch = text.match(/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/);
-    const email = emailMatch ? emailMatch[0] : '';
-
-    // Role / title — look for common title keywords
-    const titleKw = ['developer','engineer','designer','analyst','manager','architect','consultant','specialist','lead','intern','scientist','devops','sre','qa','tester','product','frontend','backend','fullstack','full stack','full-stack','mobile'];
-    let role = '';
-    for (const l of lines) {
-      const ll = l.toLowerCase();
-      if (titleKw.some(k => ll.includes(k)) && l.length < 80) { role = l.replace(/^[-•*]\s*/, ''); break; }
-    }
-
-    // Skills — match against known list
-    const KNOWN_SKILLS = ['JavaScript','TypeScript','JS','TS','RxJS','HTML','CSS','React','Angular','Vue','Node.js','Express','Python','Django','Flask','Java','Spring','C#','.NET','Go','Rust','PHP','Laravel','Ruby','Rails','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Linux','Tailwind','Bootstrap','Redux','GraphQL','REST','Microservices','Kafka','RabbitMQ','Jenkins','CI/CD','Terraform','Machine Learning','TensorFlow','PyTorch','Pandas','NumPy','Figma'];
-    const textLower = text.toLowerCase();
-    const skills = KNOWN_SKILLS.filter(s => textLower.includes(s.toLowerCase()));
-
-    // Cities — look for Indian cities
-    const CITIES = ['Bangalore','Bengaluru','Chennai','Mumbai','Delhi','Hyderabad','Pune','Kolkata','Ahmedabad','Jaipur','Lucknow','Chandigarh','Noida','Gurgaon','Kochi','Coimbatore','Mysore','Surat','Vadodara'];
-    const cities = CITIES.filter(c => text.includes(c));
-
-    res.json({ name, email, role, skills, cities, rawText: text.slice(0, 8000) });
+    const extracted = extractResumeFields(text);
+    res.json({ ...extracted, rawText: text.slice(0, 8000) });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -70,11 +88,18 @@ router.get('/me', auth, async (req, res) => {
   }
   const out = u.toObject();
   delete out.passwordHash;
+  delete out.gmailRefreshToken;
+  delete out.gmailTokenEnc;
+  delete out.gmailOAuthStateHash;
+  delete out.gmailOAuthStateExpiresAt;
+  delete out.openaiKeyEnc;
   res.json(out);
 });
 
 router.patch('/me', auth, async (req, res) => {
-  const u = await User.findByIdAndUpdate(req.user.id, req.body, { new: true }).select('-passwordHash');
+  const allowed = ['name', 'phone', 'role', 'skills', 'cities', 'avoidCompanies', 'jobProfiles', 'portals', 'settings'];
+  const changes = Object.fromEntries(allowed.filter(key => Object.hasOwn(req.body || {}, key)).map(key => [key, req.body[key]]));
+  const u = await User.findByIdAndUpdate(req.user.id, { $set: changes }, { new: true }).select('-passwordHash');
   res.json(u);
 });
 
@@ -86,6 +111,33 @@ router.get('/me/application-questions', auth, async (req, res) => {
     Number(!a.answer) - Number(!b.answer) || new Date(b.lastSeenAt) - new Date(a.lastSeenAt)
   );
   res.json(questions);
+});
+
+router.post('/me/application-questions', auth, async (req, res) => {
+  const items = Array.isArray(req.body?.questions) ? req.body.questions : [req.body];
+  const u = await User.findById(req.user.id);
+  if (!u) return res.status(404).json({ error: 'User not found' });
+  let saved = 0;
+  for (const item of items.slice(0, 25)) {
+    const question = String(item?.question || '').trim();
+    const normalizedQuestion = normalizeQuestion(question);
+    if (!normalizedQuestion) continue;
+    const options = Array.isArray(item?.options) ? item.options.map(String).filter(Boolean).slice(0, 40) : [];
+    const data = {
+      question,
+      options,
+      portal: String(item?.portal || ''),
+      jobTitle: String(item?.jobTitle || ''),
+      jobUrl: String(item?.jobUrl || ''),
+      lastSeenAt: new Date()
+    };
+    const existing = u.applicationQuestions.find(q => q.normalizedQuestion === normalizedQuestion);
+    if (existing) Object.assign(existing, data);
+    else u.applicationQuestions.push({ normalizedQuestion, ...data });
+    saved++;
+  }
+  await u.save();
+  res.json({ saved, questions: u.applicationQuestions });
 });
 
 router.patch('/me/application-questions/:questionId', auth, async (req, res) => {
@@ -103,10 +155,22 @@ router.patch('/me/application-questions/:questionId', auth, async (req, res) => 
 
 // Add a new job profile
 router.post('/me/job-profiles', auth, async (req, res) => {
-  const { label, role, skills, cities } = req.body;
+  const { label, role, skills, cities, experienceYears, postedWithinDays, salaryMinLpa, salaryMaxLpa } = req.body;
   const u = await User.findById(req.user.id);
   const isFirst = u.jobProfiles.length === 0;
-  u.jobProfiles.push({ label: label || 'New Profile', role: role || '', skills: skills || [], cities: cities || [], isActive: isFirst });
+  u.jobProfiles.push({
+    label: label || 'New Profile',
+    role: role || '',
+    skills: skills || [],
+    cities: cities || [],
+    experienceYears: Number(experienceYears || 0),
+    postedWithinDays: [-1, 0, 3, 7, 14, 30].includes(Number(postedWithinDays)) ? Number(postedWithinDays) : 0,
+    salaryMinLpa: Number(salaryMinLpa || 0),
+    salaryMaxLpa: Number(salaryMaxLpa || 0),
+    requireVisaSponsorship: !!req.body.requireVisaSponsorship,
+    targetCountry: req.body.targetCountry || 'India',
+    isActive: isFirst
+  });
   if (isFirst) { u.role = role || ''; u.skills = skills || []; u.cities = cities || []; }
   await u.save();
   res.json(u.jobProfiles);
@@ -117,11 +181,21 @@ router.patch('/me/job-profiles/:profileId', auth, async (req, res) => {
   const u = await User.findById(req.user.id);
   const prof = u.jobProfiles.id(req.params.profileId);
   if (!prof) return res.status(404).json({ error: 'Not found' });
-  const { label, role, skills, cities, isActive } = req.body;
+  const { label, role, skills, cities, targetCountry, experienceYears, postedWithinDays, salaryMinLpa, salaryMaxLpa, requireVisaSponsorship, isActive } = req.body;
   if (label !== undefined) prof.label = label;
   if (role !== undefined) prof.role = role;
   if (skills !== undefined) prof.skills = skills;
   if (cities !== undefined) prof.cities = cities;
+  if (targetCountry !== undefined) prof.targetCountry = targetCountry;
+  if (experienceYears !== undefined) prof.experienceYears = Number(experienceYears) || 0;
+  if (postedWithinDays !== undefined) {
+    const days = Number(postedWithinDays);
+    if (![-1, 0, 3, 7, 14, 30].includes(days)) return res.status(400).json({ error: 'Posting age must be today, any time, or 3, 7, 14, or 30 days' });
+    prof.postedWithinDays = days;
+  }
+  if (salaryMinLpa !== undefined) prof.salaryMinLpa = Number(salaryMinLpa) || 0;
+  if (salaryMaxLpa !== undefined) prof.salaryMaxLpa = Number(salaryMaxLpa) || 0;
+  if (requireVisaSponsorship !== undefined) prof.requireVisaSponsorship = !!requireVisaSponsorship;
   // setting active — deactivate others
   if (isActive) {
     u.jobProfiles.forEach(p => { p.isActive = p._id.toString() === req.params.profileId; });
@@ -143,13 +217,8 @@ router.post('/me/job-profiles/:profileId/resume', auth, upload.single('resume'),
     const text = req.file.mimetype === 'application/pdf'
       ? (await pdfParse(req.file.buffer)).text
       : req.file.buffer.toString('utf8');
-    const knownSkills = ['JavaScript','TypeScript','JS','TS','RxJS','HTML','CSS','React','Angular','Vue','Node.js','Express','Python','Django','Flask','Java','Spring','C#','.NET','Go','Rust','PHP','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Tailwind','GraphQL','REST','Machine Learning','TensorFlow','Data Science'];
-    const cities = ['Bangalore','Bengaluru','Chennai','Mumbai','Delhi','Hyderabad','Pune','Kolkata','Ahmedabad','Jaipur','Lucknow','Chandigarh','Noida','Gurgaon','Kochi','Coimbatore','Mysore','Surat','Vadodara'];
-    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    const roleWords = ['developer','engineer','designer','analyst','manager','architect','consultant','specialist','lead','intern','scientist','devops','sre','qa','tester','product','frontend','backend','fullstack','mobile'];
-    const role = lines.find(line => line.length < 80 && roleWords.some(word => line.toLowerCase().includes(word))) || profile.role || '';
-    const extractedSkills = knownSkills.filter(skill => text.toLowerCase().includes(skill.toLowerCase()));
-    const extractedCities = cities.filter(city => text.toLowerCase().includes(city.toLowerCase()));
+    const extracted = extractResumeFields(text);
+    const role = extracted.role || profile.role || '';
 
     const path = require('path');
     const fs = require('fs');
@@ -162,9 +231,11 @@ router.post('/me/job-profiles/:profileId/resume', auth, upload.single('resume'),
     profile.resumeText = text;
     profile.resumeFile = { originalName: req.file.originalname, storedName, mimetype: req.file.mimetype, size: req.file.size, uploadedAt: new Date() };
     profile.role = role;
-    profile.skills = extractedSkills;
-    profile.cities = extractedCities;
-    if (profile.isActive) { u.role = role; u.skills = extractedSkills; u.cities = extractedCities; }
+    profile.skills = extracted.skills;
+    profile.cities = extracted.cities;
+    if (!profile.experienceYears && extracted.experienceYears) profile.experienceYears = extracted.experienceYears;
+    if (!u.phone && extracted.phone) u.phone = extracted.phone;
+    if (profile.isActive) { u.role = role; u.skills = extracted.skills; u.cities = extracted.cities; }
     await u.save();
     res.json(profile);
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -196,6 +267,7 @@ router.post('/me/resume', auth, upload.single('resume'), async (req, res) => {
     } else {
       text = req.file.buffer.toString('utf8');
     }
+    const extracted = extractResumeFields(text);
 
     // Save file to disk: uploads/resumes/<userId>.<ext>
     const path = require('path');
@@ -206,7 +278,7 @@ router.post('/me/resume', auth, upload.single('resume'), async (req, res) => {
     if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
     fs.writeFileSync(path.join(uploadDir, storedName), req.file.buffer);
 
-    const u = await User.findByIdAndUpdate(req.user.id, {
+    const updateFields = {
       resumeText: text,
       resumeFile: {
         originalName: req.file.originalname,
@@ -215,18 +287,19 @@ router.post('/me/resume', auth, upload.single('resume'), async (req, res) => {
         size: req.file.size,
         uploadedAt: new Date()
       }
-    }, { new: true }).select('-passwordHash');
+    };
+    const existingUser = await User.findById(req.user.id).select('phone');
+    if (!existingUser?.phone && extracted.phone) updateFields.phone = extracted.phone;
+
+    const u = await User.findByIdAndUpdate(req.user.id, updateFields, { new: true }).select('-passwordHash');
 
     // Keep the active profile in sync when the main résumé page is used.
     const profile = u.jobProfiles.find(item => item.isActive) || u.jobProfiles[0];
     if (profile) {
-      const roleWords = ['developer','engineer','designer','analyst','manager','architect','consultant','specialist','lead','intern','scientist','devops','sre','qa','tester','product','frontend','backend','fullstack','mobile'];
-      const knownSkills = ['JavaScript','TypeScript','JS','TS','RxJS','HTML','CSS','React','Angular','Vue','Node.js','Express','Python','Django','Flask','Java','Spring','C#','.NET','Go','Rust','PHP','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','GCP','Azure','Git','Tailwind','GraphQL','REST','Machine Learning','TensorFlow','Data Science'];
-      const cities = ['Bangalore','Bengaluru','Chennai','Mumbai','Delhi','Hyderabad','Pune','Kolkata','Ahmedabad','Jaipur','Lucknow','Chandigarh','Noida','Gurgaon','Kochi','Coimbatore','Mysore','Surat','Vadodara'];
-      const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-      profile.role = lines.find(line => line.length < 80 && roleWords.some(word => line.toLowerCase().includes(word))) || profile.role || '';
-      profile.skills = knownSkills.filter(skill => text.toLowerCase().includes(skill.toLowerCase()));
-      profile.cities = cities.filter(city => text.toLowerCase().includes(city.toLowerCase()));
+      profile.role = extracted.role || profile.role || '';
+      profile.skills = extracted.skills;
+      profile.cities = extracted.cities;
+      if (!profile.experienceYears && extracted.experienceYears) profile.experienceYears = extracted.experienceYears;
       profile.resumeText = text;
       profile.resumeFile = u.resumeFile;
       if (profile.isActive) { u.role = profile.role; u.skills = profile.skills; u.cities = profile.cities; }
@@ -239,30 +312,24 @@ router.post('/me/resume', auth, upload.single('resume'), async (req, res) => {
   }
 });
 
-// Download resume file
+// Download resume file (supports optional ?profileId= and active-profile fallback)
 router.get('/me/resume/download', auth, async (req, res) => {
-  const path = require('path');
-  const fs = require('fs');
-  const u = await User.findById(req.user.id).select('resumeFile');
-  if (!u?.resumeFile?.storedName) return res.status(404).json({ error: 'No resume uploaded' });
-  const filePath = path.join(__dirname, '..', 'uploads', 'resumes', u.resumeFile.storedName);
-  if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File not found on disk' });
-  res.setHeader('Content-Disposition', `attachment; filename="${u.resumeFile.originalName}"`);
-  res.setHeader('Content-Type', u.resumeFile.mimetype);
-  res.sendFile(filePath);
+  const u = await User.findById(req.user.id).select('resumeFile jobProfiles');
+  const resolved = resolveResumeFile(u, req.query.profileId);
+  if (!resolved) return res.status(404).json({ error: 'No resume uploaded' });
+  res.setHeader('Content-Disposition', `attachment; filename="${resolved.resumeFile.originalName}"`);
+  res.setHeader('Content-Type', resolved.resumeFile.mimetype);
+  res.sendFile(resolved.filePath);
 });
 
 // Preview resume inline in browser
 router.get('/me/resume/preview', auth, async (req, res) => {
-  const path = require('path');
-  const fs = require('fs');
-  const u = await User.findById(req.user.id).select('resumeFile');
-  if (!u?.resumeFile?.storedName) return res.status(404).json({ error: 'No resume uploaded' });
-  const filePath = path.join(__dirname, '..', 'uploads', 'resumes', u.resumeFile.storedName);
-  if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File not found on disk' });
-  res.setHeader('Content-Disposition', `inline; filename="${u.resumeFile.originalName}"`);
-  res.setHeader('Content-Type', u.resumeFile.mimetype);
-  res.sendFile(filePath);
+  const u = await User.findById(req.user.id).select('resumeFile jobProfiles');
+  const resolved = resolveResumeFile(u, req.query.profileId);
+  if (!resolved) return res.status(404).json({ error: 'No resume uploaded' });
+  res.setHeader('Content-Disposition', `inline; filename="${resolved.resumeFile.originalName}"`);
+  res.setHeader('Content-Type', resolved.resumeFile.mimetype);
+  res.sendFile(resolved.filePath);
 });
 
 module.exports = router;

@@ -15,9 +15,12 @@ export interface JobProfile {
   role: string;
   skills: string[];
   cities: string[];
+  targetCountry?: string;
   experienceYears?: number;
+  postedWithinDays?: number;
   salaryMinLpa?: number;
   salaryMaxLpa?: number;
+  requireVisaSponsorship?: boolean;
   resumeText?: string;
   resumeFile?: ResumeFile;
   isActive: boolean;
@@ -34,20 +37,23 @@ export interface ResumeFile {
 export interface PortalCred {
   email: string;
   passwordEnc: string;
+  enabled?: boolean;
 }
 
 export interface User {
   _id: string;
   email: string;
   name: string;
+  phone?: string;
   isAdmin: boolean;
   role: string;
   skills: string[];
   cities: string[];
   jobProfiles: JobProfile[];
+  avoidCompanies?: string[];
   resumeFile?: ResumeFile;
   portals: { [key: string]: PortalCred };
-  settings: { minMatch: number; dailyCap: number; autoApply: boolean };
+  settings: { minMatch: number; dailyCap: number; autoApply: boolean; linkedinConnectionAssist?: boolean };
 }
 
 export interface Job {
@@ -65,12 +71,22 @@ export interface Job {
 export interface Application {
   _id: string;
   job: Job;
-  status: 'applied' | 'interview' | 'offer' | 'rejected' | 'skipped' | 'needs_external_apply';
+  status: 'applied' | 'interview' | 'offer' | 'rejected' | 'skipped' | 'needs_external_apply' | 'email_draft' | 'saved';
+  trackingType?: 'application' | 'walk_in';
+  walkInStatus?: 'interested' | 'going' | 'attended' | 'not_interested';
   appliedAt?: string;
   skippedAt?: string;
   createdAt?: string;
+  updatedAt?: string;
   portal: string;
   matchScore: number;
+  skipReason?: string;
+  missingSkills?: string[];
+  emailSent?: boolean;
+  emailOpened?: boolean;
+  profileId?: string;
+  gmailDraftId?: string;
+  gmailDraftCreatedAt?: string;
 }
 
 export interface PortalStatus {

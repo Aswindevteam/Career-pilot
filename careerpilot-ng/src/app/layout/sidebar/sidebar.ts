@@ -20,8 +20,9 @@ export class SidebarComponent {
 
   nav: NavItem[] = [
     { label: 'Dashboard',    icon: '⌂', path: '/dashboard'    },
-    { label: 'Job matches',  icon: '✦', path: '/matches'      },
     { label: 'Applications', icon: '▣', path: '/applications' },
+    { label: 'Career Coach', icon: '✧', path: '/career-coach' },
+    { label: 'Walk-ins & people', icon: '✦', path: '/opportunities' },
     { label: 'My résumé',    icon: '▤', path: '/resume'       },
     { label: 'Profile',      icon: '◎', path: '/profile'      },
     { label: 'Admin',        icon: '⚙', path: '/admin'        },
